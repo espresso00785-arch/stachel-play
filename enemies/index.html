@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>STACHEL — 敵兵器カタログ閲覧</title>
+  <style>
+    :root {
+      --bg: #090d14;
+      --panel: rgba(14, 20, 30, 0.94);
+      --panel-solid: #101723;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --acc: #eab308;
+      --acc-bg: rgba(234, 179, 8, 0.16);
+      --ok: #22c55e;
+      --wip: #f59e0b;
+      --legacy: #ef4444;
+      --planned: #64748b;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      overflow: hidden;
+    }
+
+    /* Main 3D viewport */
+    #stageWrap {
+      position: fixed; inset: 0;
+      padding-top: calc(52px + var(--sat));
+      transition: padding-top 0.18s ease;
+    }
+    body.bar-hidden #stageWrap { padding-top: 0; }
+
+    #stage {
+      width: 100%; height: 100%; border: 0; display: block; background: #090d14;
+    }
+
+    #placeholder {
+      position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; background: radial-gradient(circle at 50% 40%, #162032, #090d14 70%);
+    }
+    #placeholder.show { display: flex; }
+    .ph-card {
+      max-width: 440px; width: 100%;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 24px 20px;
+    }
+    .ph-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--acc); letter-spacing: 0.08em; }
+    .ph-name { font-size: 20px; font-weight: 700; margin: 6px 0 10px; }
+    .ph-note { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+    .ph-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 18px; border-radius: 10px;
+      border: 1px solid var(--acc); background: var(--acc-bg); color: var(--acc);
+      font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+
+    /* Top bar */
+    #topBar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+      min-height: calc(52px + var(--sat));
+      padding: calc(4px + var(--sat)) calc(8px + var(--sar)) 4px calc(8px + var(--sal));
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 6px;
+      transition: transform 0.18s ease;
+    }
+    body.bar-hidden #topBar { transform: translateY(-110%); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; min-width: 44px; padding: 0 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72); color: var(--text);
+      font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .btn:active { background: rgba(51, 65, 85, 0.95); }
+    .btn.acc { border-color: rgba(234, 179, 8, 0.55); background: var(--acc-bg); color: #fde047; }
+    .btn.icon { padding: 0; width: 44px; font-size: 16px; }
+
+    #curInfo {
+      flex: 1 1 auto; min-width: 0;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 4px; overflow: hidden;
+    }
+    #curId {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; font-weight: 700; color: var(--acc); flex-shrink: 0;
+    }
+    #curName {
+      font-size: 14px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .pill {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: 999px; font-size: 11px; font-weight: 700; flex-shrink: 0;
+      border: 1px solid transparent;
+    }
+    .pill.done { color: #86efac; background: rgba(34, 197, 94, 0.15); border-color: rgba(34, 197, 94, 0.35); }
+    .pill.wip { color: #fcd34d; background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.35); }
+    .pill.legacy { color: #fca5a5; background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.35); }
+    .pill.planned { color: #cbd5e1; background: rgba(100, 116, 139, 0.2); border-color: rgba(100, 116, 139, 0.35); }
+
+    /* Floating reopen pill when top bar is collapsed */
+    #reopenBtn {
+      position: fixed; top: calc(8px + var(--sat)); left: calc(8px + var(--sal)); z-index: 25;
+      display: none; min-height: 44px; padding: 0 12px;
+      border-radius: 999px; border: 1px solid rgba(234, 179, 8, 0.5);
+      background: rgba(14, 20, 30, 0.85); color: #fde047;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+    body.bar-hidden #reopenBtn { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Drawer overlay */
+    #backdrop {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(2, 6, 14, 0.65);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    #backdrop.open { opacity: 1; pointer-events: auto; }
+
+    #drawer {
+      position: fixed; top: 0; bottom: 0; left: 0; z-index: 50;
+      width: min(380px, 88vw);
+      background: var(--panel-solid);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      padding-top: var(--sat); padding-bottom: var(--sab); padding-left: var(--sal);
+      transform: translateX(-102%); transition: transform 0.22s ease;
+    }
+    #drawer.open { transform: translateX(0); }
+
+    .dr-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-bottom: 1px solid var(--border);
+    }
+    .dr-title { font-size: 15px; font-weight: 700; }
+    .dr-sub { font-size: 11px; color: var(--muted); }
+
+    .dr-controls {
+      padding: 10px 12px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    #searchBox {
+      width: 100%; min-height: 42px; padding: 0 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.9); color: var(--text); font-size: 14px;
+    }
+    #searchBox::placeholder { color: var(--muted); }
+
+    .tabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      min-height: 36px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.6);
+      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .tab.on { border-color: rgba(234, 179, 8, 0.6); background: var(--acc-bg); color: #fde047; }
+
+    .chk-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--muted);
+    }
+    .chk-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+    #unitList {
+      flex: 1 1 auto; overflow-y: auto; padding: 10px 12px 16px;
+      display: flex; flex-direction: column; gap: 8px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .card {
+      width: 100%; text-align: left;
+      padding: 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.45);
+      color: var(--text); cursor: pointer;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .card:active { background: rgba(51, 65, 85, 0.75); }
+    .card.active { border-color: var(--acc); background: rgba(234, 179, 8, 0.12); }
+    .card.planned { opacity: 0.68; }
+    .card-top { display: flex; align-items: center; gap: 8px; }
+    .card-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; font-weight: 700; color: var(--acc);
+    }
+    .card-name { font-size: 14px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card-meta { font-size: 11px; color: var(--muted); display: flex; gap: 10px; }
+    .card-note { font-size: 12px; color: #cbd5e1; line-height: 1.45; margin-top: 2px; }
+
+    @media (max-width: 600px) {
+      .hide-sm { display: none !important; }
+      .btn { padding: 0 10px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header id="topBar">
+    <button id="menuBtn" class="btn acc" type="button">☰ 一覧 <span id="countBadge"></span></button>
+    <button id="prevBtn" class="btn icon" type="button" aria-label="前の機体">◀</button>
+    <button id="nextBtn" class="btn icon" type="button" aria-label="次の機体">▶</button>
+    <div id="curInfo">
+      <span id="curId">---</span>
+      <span id="curName">読み込み中…</span>
+      <span id="curPill" class="pill planned" style="display:none"></span>
+    </div>
+    <a id="rawLink" class="btn hide-sm" href="#" target="_blank" rel="noopener">↗ 単体</a>
+    <a class="btn" href="../STACHEL_game.html">🎮 ゲーム</a>
+    <button id="hideBarBtn" class="btn icon" type="button" aria-label="バーを隠す" title="バーを隠す">▲</button>
+  </header>
+
+  <button id="reopenBtn" type="button">☰ 敵図鑑</button>
+
+  <main id="stageWrap">
+    <iframe id="stage" title="敵兵器3Dビューア" allow="fullscreen"></iframe>
+    <div id="placeholder">
+      <div class="ph-card">
+        <div id="phId" class="ph-id"></div>
+        <div id="phName" class="ph-name"></div>
+        <p id="phNote" class="ph-note"></p>
+        <button id="phOpenList" class="ph-btn" type="button">☰ 一覧から制作済み機体を選ぶ</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="backdrop"></div>
+  <aside id="drawer" aria-label="敵兵器一覧">
+    <div class="dr-head">
+      <div>
+        <div class="dr-title">STACHEL 敵兵器カタログ</div>
+        <div id="drSummary" class="dr-sub">読み込み中…</div>
+      </div>
+      <button id="closeDrawerBtn" class="btn icon" type="button" aria-label="閉じる">✕</button>
+    </div>
+    <div class="dr-controls">
+      <input id="searchBox" type="search" placeholder="ID・機体名・メモで検索…">
+      <div class="tabs" id="catTabs">
+        <button class="tab on" data-cat="ALL" type="button">すべて</button>
+        <button class="tab" data-cat="L" type="button">大型機 (L)</button>
+        <button class="tab" data-cat="M" type="button">中型機 (M)</button>
+        <button class="tab" data-cat="S" type="button">小型機 (S)</button>
+        <button class="tab" data-cat="OTHER" type="button">その他</button>
+      </div>
+      <div class="chk-row">
+        <label><input id="showPlanned" type="checkbox" checked> 未制作の予定枠も表示</label>
+        <span id="filteredCount"></span>
+      </div>
+    </div>
+    <div id="unitList"></div>
+  </aside>
+
+  <script>
+    const CAT_LABEL = { L: '大型機', M: '中型機', S: '小型機', OTHER: 'その他' };
+    let units = [], currentId = null, activeCat = 'ALL', query = '';
+
+    const $ = id => document.getElementById(id);
+    const drawer = $('drawer'), backdrop = $('backdrop');
+    const stage = $('stage'), placeholder = $('placeholder');
+
+    const openDrawer = () => { drawer.classList.add('open'); backdrop.classList.add('open'); };
+    const closeDrawer = () => { drawer.classList.remove('open'); backdrop.classList.remove('open'); };
+
+    $('menuBtn').addEventListener('click', openDrawer);
+    $('closeDrawerBtn').addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
+    $('phOpenList').addEventListener('click', openDrawer);
+    $('hideBarBtn').addEventListener('click', () => document.body.classList.add('bar-hidden'));
+    $('reopenBtn').addEventListener('click', () => { document.body.classList.remove('bar-hidden'); });
+
+    $('searchBox').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderList(); });
+    $('showPlanned').addEventListener('change', renderList);
+    $('catTabs').addEventListener('click', e => {
+      const b = e.target.closest('.tab'); if (!b) return;
+      activeCat = b.dataset.cat;
+      $('catTabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === b));
+      renderList();
+    });
+
+    const playableUnits = () => units.filter(u => !!u.file);
+
+    function stepUnit(dir) {
+      const list = playableUnits();
+      if (!list.length) return;
+      const idx = list.findIndex(u => u.id === currentId);
+      const next = list[(idx < 0 ? 0 : idx + dir + list.length) % list.length];
+      selectUnit(next.id, false);
+    }
+    $('prevBtn').addEventListener('click', () => stepUnit(-1));
+    $('nextBtn').addEventListener('click', () => stepUnit(1));
+
+    function selectUnit(id, close = true) {
+      const u = units.find(x => x.id === id);
+      if (!u) return;
+      currentId = u.id;
+      if (location.hash !== '#' + encodeURIComponent(u.id)) {
+        history.replaceState(null, '', '#' + encodeURIComponent(u.id));
+      }
+      $('curId').textContent = u.id;
+      $('curName').textContent = u.name;
+      const pill = $('curPill');
+      pill.textContent = u.statusLabel || u.status;
+      pill.className = 'pill ' + (u.status || 'planned');
+      pill.style.display = 'inline-flex';
+
+      if (u.file) {
+        placeholder.classList.remove('show');
+        stage.style.display = 'block';
+        stage.src = u.file;
+        $('rawLink').href = u.file;
+        $('rawLink').style.visibility = 'visible';
+      } else {
+        stage.src = 'about:blank';
+        stage.style.display = 'none';
+        $('phId').textContent = `${u.id} / ${CAT_LABEL[u.category] || u.category} / ${u.size || ''}`;
+        $('phName').textContent = `${u.name}（${u.statusLabel || '未制作'}）`;
+        $('phNote').textContent = u.note || 'この機体はまだ3Dモデルが制作されていません。';
+        placeholder.classList.add('show');
+        $('rawLink').style.visibility = 'hidden';
+      }
+      renderList();
+      if (close) closeDrawer();
+    }
+
+    function renderList() {
+      const showPlanned = $('showPlanned').checked;
+      const list = units.filter(u => {
+        if (!showPlanned && !u.file) return false;
+        if (activeCat !== 'ALL') {
+          const c = CAT_LABEL[u.category] ? u.category : 'OTHER';
+          if (c !== activeCat) return false;
+        }
+        if (query) {
+          const hay = `${u.id} ${u.name} ${u.note || ''}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+      $('filteredCount').textContent = `${list.length} 件`;
+      const box = $('unitList');
+      box.innerHTML = '';
+      for (const u of list) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'card' + (u.id === currentId ? ' active' : '') + (!u.file ? ' planned' : '');
+        el.innerHTML = `
+          <div class="card-top">
+            <span class="card-id">${esc(u.id)}</span>
+            <span class="card-name">${esc(u.name)}</span>
+            <span class="pill ${esc(u.status || 'planned')}">${esc(u.statusLabel || u.status || '')}</span>
+          </div>
+          <div class="card-meta">
+            <span>${esc(CAT_LABEL[u.category] || u.category || '')}</span>
+            ${u.size ? `<span>サイズ: ${esc(u.size)}</span>` : ''}
+          </div>
+          ${u.note ? `<div class="card-note">${esc(u.note)}</div>` : ''}
+        `;
+        el.addEventListener('click', () => selectUnit(u.id, true));
+        box.appendChild(el);
+      }
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    async function init() {
+      const res = await fetch('./manifest.json', { cache: 'no-cache' });
+      const data = await res.json();
+      units = data.units || [];
+      const ready = playableUnits().length;
+      $('countBadge').textContent = `${ready}/${units.length}`;
+      $('drSummary').textContent = `閲覧可能 ${ready} 機 / 全 ${units.length} 機`;
+
+      const hashId = decodeURIComponent(location.hash.replace(/^#/, ''));
+      const initial = units.find(u => u.id === hashId) || playableUnits()[0] || units[0];
+      if (initial) selectUnit(initial.id, false);
+      renderList();
+    }
+
+    window.addEventListener('hashchange', () => {
+      const hashId = decodeURIComponent(location.hash.replace(/^#/, ''));
+      if (hashId && hashId !== currentId) selectUnit(hashId, false);
+    });
+
+    init().catch(err => {
+      $('curName').textContent = 'manifest.json の読み込みに失敗しました';
+      console.error(err);
+    });
+  </script>
+</body>
+</html>

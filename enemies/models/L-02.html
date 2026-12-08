@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>L-02 反重力ドローン母艦 — 段階2（ダークネイビー・ディテールアップ版）</title>
+  <style>
+    :root {
+      --panel-bg: rgba(14, 19, 27, 0.86);
+      --panel-border: rgba(148, 163, 184, 0.25);
+      --btn-bg: rgba(255, 255, 255, 0.06);
+      --btn-hover: rgba(255, 255, 255, 0.16);
+      --accent-yellow: #e8b016;
+      --accent-amber: #ff9f1c;
+      --accent-cyan: #00dcff;
+      --accent-red: #ef4444;
+      --accent-green: #22c55e;
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #181e26;
+      color: var(--text-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 320px;
+      min-height: 240px;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Runtime Error Overlay (hidden unless an error occurs) */
+    #error-overlay {
+      position: fixed;
+      inset: 20px;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 10, 12, 0.92);
+      border: 2px solid #ef4444;
+      border-radius: 14px;
+      padding: 20px;
+      color: #fecaca;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Top-left Industrial Military Telemetry HUD */
+    .hud-header {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 20;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      border-radius: 12px;
+      padding: 12px 15px;
+      max-width: min(510px, calc(100vw - 24px));
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44);
+    }
+
+    .title-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .badge-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 900;
+      background: var(--accent-yellow);
+      color: #11151c;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.06em;
+    }
+
+    .badge-stage {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(0, 220, 255, 0.14);
+      border: 1px solid rgba(0, 220, 255, 0.48);
+      color: #a5f3fc;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    h1 {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-dim);
+      line-height: 1.35;
+    }
+
+    .stats-grid {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-box.full {
+      grid-column: span 2;
+    }
+
+    .stat-k {
+      font-size: 9.5px;
+      color: var(--text-dim);
+      letter-spacing: 0.05em;
+    }
+
+    .stat-v {
+      color: #f8fafc;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill-ok {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(34, 197, 94, 0.18);
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+
+    .pill-warn {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(239, 68, 68, 0.24);
+      border: 1px solid rgba(239, 68, 68, 0.7);
+      color: #fca5a5;
+    }
+
+    /* Top-right Live Status Indicators */
+    .status-stack {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .status-chip {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      transition: border-color 0.18s ease, color 0.18s ease;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-yellow);
+      box-shadow: 0 0 8px var(--accent-yellow);
+    }
+
+    .status-chip.exposed {
+      border-color: rgba(239, 68, 68, 0.78);
+      color: #fecaca;
+    }
+    .status-chip.exposed .status-dot {
+      background: #ff5522;
+      box-shadow: 0 0 10px #ff5522;
+    }
+
+    .status-chip.bay-open {
+      border-color: rgba(0, 220, 255, 0.72);
+      color: #cffafe;
+    }
+    .status-chip.bay-open .status-dot {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 50;
+      background: rgba(13, 19, 28, 0.94);
+      border: 1px solid rgba(0, 220, 255, 0.62);
+      color: #e0f2fe;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Bottom Camera & Action Bar */
+    .cam-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 25;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      border-radius: 14px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100vw - 20px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+
+    .cam-btn {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--btn-bg);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .cam-btn:hover {
+      background: var(--btn-hover);
+      color: #ffffff;
+    }
+
+    .cam-btn.active {
+      background: rgba(232, 176, 22, 0.24);
+      border-color: var(--accent-yellow);
+      color: #fef08a;
+      box-shadow: 0 0 12px rgba(232, 176, 22, 0.22);
+    }
+
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(255, 255, 255, 0.16);
+      margin: 0 2px;
+    }
+
+    .cam-btn.armor-break {
+      border-color: rgba(255, 159, 28, 0.52);
+      color: #fed7aa;
+    }
+    .cam-btn.armor-break.destroyed {
+      background: rgba(239, 68, 68, 0.30);
+      border-color: var(--accent-red);
+      color: #fecaca;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+    }
+
+    .cam-btn.hatch-btn {
+      border-color: rgba(0, 220, 255, 0.48);
+      color: #cffafe;
+    }
+    .cam-btn.hatch-btn.opened {
+      background: rgba(0, 220, 255, 0.24);
+      border-color: var(--accent-cyan);
+      color: #e0f2fe;
+      box-shadow: 0 0 14px rgba(0, 220, 255, 0.3);
+    }
+
+    .cam-btn.glb-btn {
+      background: rgba(34, 197, 94, 0.15);
+      border-color: rgba(34, 197, 94, 0.50);
+      color: #bbf7d0;
+    }
+    .cam-btn.glb-btn:hover {
+      background: rgba(34, 197, 94, 0.26);
+    }
+
+    @media (max-width: 780px) {
+      .hud-header { padding: 9px 11px; top: 8px; left: 8px; }
+      h1 { font-size: 12.5px; }
+      .stats-grid { font-size: 10px; gap: 4px 8px; }
+      .status-stack { display: none; }
+      .cam-dock { bottom: 8px; padding: 6px; gap: 5px; }
+      .cam-btn { padding: 7px 8px; font-size: 11px; }
+      .divider { display: none; }
+    }
+  </style>
+
+  <!-- Three.js r160 ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- WebGL Viewport -->
+  <div id="viewport"></div>
+
+  <!-- Visible Runtime Error Fallback Overlay -->
+  <div id="error-overlay" role="alert"></div>
+
+  <!-- Top-Left Military Telemetry HUD -->
+  <header class="hud-header">
+    <div class="title-line">
+      <span class="badge-id">L-02</span>
+      <span class="badge-stage">段階2</span>
+      <h1>L-02 反重力ドローン母艦 — 段階2（ダークネイビー・ディテールアップ版）</h1>
+    </div>
+    <div class="subtitle">ダークネイビー装甲 / 多層側面装甲・配管・ルーバー / ワイド下部ドローン格納庫（8機収容） / 機首 -X</div>
+    <div class="stats-grid">
+      <div class="stat-box full">
+        <span class="stat-k">三角形数 (上限 30,000)</span>
+        <span class="stat-v" id="stat-tris">-- / 30,000</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-k">メッシュ数 / マテリアル数</span>
+        <span class="stat-v" id="stat-counts">-- / -- (最大12)</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-k">実寸基準 (L × H × W)</span>
+        <span class="stat-v" id="stat-dims">20.0m × 6.0m × 9.0m</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Right Live Status Chips -->
+  <div class="status-stack">
+    <div id="chip-armor" class="status-chip">
+      <span class="status-dot"></span>
+      <span id="txt-armor">前面装甲：正常（コア防護中）</span>
+    </div>
+    <div id="chip-hatch" class="status-chip">
+      <span class="status-dot"></span>
+      <span id="txt-hatch">ワイド格納ハッチ×4：閉鎖</span>
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Bottom Camera & Interactive Controls Bar -->
+  <nav class="cam-dock" aria-label="カタログ視点およびギミック切替">
+    <button class="cam-btn active" data-cam="game" type="button">ゲーム視点</button>
+    <button class="cam-btn" data-cam="side" type="button">横</button>
+    <button class="cam-btn" data-cam="top" type="button">上</button>
+    <button class="cam-btn" data-cam="bottom" type="button">下</button>
+    <button class="cam-btn" data-cam="front" type="button">正面</button>
+    <button class="cam-btn" data-cam="frontDiag" type="button">斜め前</button>
+    <span class="divider"></span>
+    <button id="btn-armor-break" class="cam-btn armor-break" type="button">装甲破壊</button>
+    <button id="btn-hatch-open" class="cam-btn hatch-btn" type="button">ハッチ開放</button>
+    <button id="btn-glb-export" class="cam-btn glb-btn" type="button">GLB書出</button>
+  </nav>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const errorOverlay = document.getElementById('error-overlay');
+    function showErrorOverlay(err) {
+      errorOverlay.style.display = 'flex';
+      const detail = err && err.stack ? err.stack : String(err);
+      errorOverlay.textContent = `[L-02 3D初期化エラー]\n${detail}`;
+      console.error(err);
+    }
+
+    try {
+      /* =========================================================================
+       * 1. PROCEDURAL CANVASTEXTURE GENERATORS (NO EXTERNAL ASSETS)
+       * ========================================================================= */
+      function makeSeededRng(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      // ---- shared canvas helpers -------------------------------------------
+      function mkCanvas(w, h) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return [c, c.getContext('2d')];
+      }
+      function finishTex(canvas, rep, srgb = true) {
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(rep, rep);
+        tex.anisotropy = 8;
+        if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      // Panel layout shared by color map and bump map (so seams line up)
+      function buildPanelLayout(size, seed) {
+        const rng = makeSeededRng(seed);
+        const rows = [];
+        let y = 0;
+        while (y < size) {
+          const h = Math.min(size - y, 96 + Math.floor(rng() * 4) * 32);
+          const cells = [];
+          let x = 0;
+          while (x < size) {
+            const w = Math.min(size - x, 128 + Math.floor(rng() * 5) * 32);
+            cells.push([x, y, w, h]);
+            x += w;
+          }
+          rows.push(...cells);
+          y += h;
+        }
+        return rows;
+      }
+
+      // Dark-navy armor: tonal splinter, recessed panel seams, rivets, grime, edge wear
+      function createNavyArmorTextures() {
+        const size = 1024;
+        const panels = buildPanelLayout(size, 7311);
+        const [c, ctx] = mkCanvas(size, size);
+        const [b, bx] = mkCanvas(size, size);
+        const rng = makeSeededRng(202612);
+
+        // base
+        const g = ctx.createLinearGradient(0, 0, 0, size);
+        g.addColorStop(0, '#26395e');
+        g.addColorStop(1, '#1f3050');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        bx.fillStyle = '#808080';
+        bx.fillRect(0, 0, size, size);
+
+        // tonal navy splinter (low contrast)
+        const tones = ['#2c4170', '#1c2b48', '#18253e', '#30497a', '#22345a'];
+        for (let i = 0; i < 46; i++) {
+          const cx = rng() * size, cy = rng() * size;
+          const rad = 90 + rng() * 170;
+          const a0 = rng() * Math.PI * 2;
+          ctx.fillStyle = tones[i % tones.length];
+          ctx.globalAlpha = 0.75;
+          for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+            ctx.beginPath();
+            for (let k = 0; k < 4; k++) {
+              const a = a0 + (k / 4) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+              const r = rad * (0.35 + (k % 2) * 0.7);
+              const px = cx + ox + Math.cos(a) * r, py = cy + oy + Math.sin(a) * r * 0.55;
+              if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // per-panel tint variation + seams + rivets
+        panels.forEach(([x, y, w, h], i) => {
+          const t = rng();
+          ctx.fillStyle = t < 0.5 ? 'rgba(10,16,28,0.18)' : 'rgba(60,82,120,0.08)';
+          ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+          // seam: dark groove + light lip (fake bevel)
+          ctx.fillStyle = '#070b13';
+          ctx.fillRect(x, y, w, 3);
+          ctx.fillRect(x, y, 3, h);
+          ctx.fillStyle = 'rgba(120,150,200,0.22)';
+          ctx.fillRect(x + 3, y + 3, w - 3, 1);
+          ctx.fillRect(x + 3, y + 3, 1, h - 3);
+          bx.fillStyle = '#2a2a2a';
+          bx.fillRect(x, y, w, 4);
+          bx.fillRect(x, y, 4, h);
+          // rivets along top & left edges
+          const step = 24;
+          for (let rx = x + 14; rx < x + w - 8; rx += step) {
+            ctx.fillStyle = '#0b111c'; ctx.fillRect(rx, y + 9, 4, 4);
+            ctx.fillStyle = 'rgba(150,175,215,0.45)'; ctx.fillRect(rx, y + 9, 2, 2);
+            bx.fillStyle = '#d0d0d0'; bx.fillRect(rx, y + 9, 4, 4);
+          }
+          for (let ry = y + 14; ry < y + h - 8; ry += step) {
+            ctx.fillStyle = '#0b111c'; ctx.fillRect(x + 9, ry, 4, 4);
+            ctx.fillStyle = 'rgba(150,175,215,0.45)'; ctx.fillRect(x + 9, ry, 2, 2);
+            bx.fillStyle = '#d0d0d0'; bx.fillRect(x + 9, ry, 4, 4);
+          }
+          // occasional access hatch inset
+          if (i % 5 === 2 && w > 150 && h > 110) {
+            const hx = x + w * 0.25, hy = y + h * 0.3, hw = w * 0.4, hh = h * 0.4;
+            ctx.strokeStyle = '#080c15'; ctx.lineWidth = 2; ctx.strokeRect(hx, hy, hw, hh);
+            ctx.strokeStyle = 'rgba(120,150,200,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(hx + 2, hy + 2, hw, hh);
+            bx.strokeStyle = '#404040'; bx.lineWidth = 3; bx.strokeRect(hx, hy, hw, hh);
+          }
+          // tiny yellow service marks
+          if (i % 7 === 3) {
+            ctx.fillStyle = 'rgba(232,176,22,0.85)';
+            ctx.fillRect(x + w - 40, y + h - 22, 26, 5);
+            ctx.fillRect(x + w - 40, y + h - 14, 14, 3);
+          }
+        });
+
+        // grime streaks (vertical rain marks)
+        for (let i = 0; i < 160; i++) {
+          const x = rng() * size, y = rng() * size, len = 40 + rng() * 160;
+          const gr = ctx.createLinearGradient(0, y, 0, y + len);
+          gr.addColorStop(0, 'rgba(4,7,12,0.0)');
+          gr.addColorStop(0.2, 'rgba(4,7,12,' + (0.12 + rng() * 0.2).toFixed(2) + ')');
+          gr.addColorStop(1, 'rgba(4,7,12,0.0)');
+          ctx.fillStyle = gr;
+          ctx.fillRect(x, y, 2 + rng() * 5, len);
+        }
+        // edge wear / scratches
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 260; i++) {
+          const x = rng() * size, y = rng() * size, l = 3 + rng() * 14, a = rng() * Math.PI;
+          ctx.strokeStyle = 'rgba(150,170,200,' + (0.10 + rng() * 0.22).toFixed(2) + ')';
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+        }
+        // fine noise
+        const img = ctx.getImageData(0, 0, size, size);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const n = (rng() - 0.5) * 10;
+          d[i] += n; d[i + 1] += n; d[i + 2] += n * 1.2;
+        }
+        ctx.putImageData(img, 0, 0);
+
+        return { map: finishTex(c, 0.12), bump: finishTex(b, 0.12, false) };
+      }
+
+      // Near-black navy plate (brushed, fine seams) for secondary armor
+      function createDarkPlateTexture() {
+        const size = 512;
+        const [c, ctx] = mkCanvas(size, size);
+        const rng = makeSeededRng(5150);
+        ctx.fillStyle = '#16223a';
+        ctx.fillRect(0, 0, size, size);
+        for (let i = 0; i < 900; i++) {
+          const y = rng() * size;
+          ctx.fillStyle = 'rgba(' + (rng() < 0.5 ? '40,58,92' : '4,7,14') + ',' + (0.05 + rng() * 0.08).toFixed(2) + ')';
+          ctx.fillRect(0, y, size, 1);
+        }
+        const panels = buildPanelLayout(size, 991);
+        panels.forEach(([x, y, w, h]) => {
+          ctx.fillStyle = '#05080f'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y, 2, h);
+          ctx.fillStyle = 'rgba(110,140,190,0.18)'; ctx.fillRect(x + 2, y + 2, w - 2, 1);
+        });
+        for (let i = 0; i < 120; i++) {
+          const x = rng() * size, y = rng() * size;
+          ctx.fillStyle = 'rgba(140,165,205,' + (0.06 + rng() * 0.14).toFixed(2) + ')';
+          ctx.fillRect(x, y, 1 + rng() * 6, 1);
+        }
+        return finishTex(c, 0.16);
+      }
+
+      // Worn yellow / black hazard stripes
+      function createHazardStripeTexture() {
+        const [c, ctx] = mkCanvas(512, 512);
+        const rng = makeSeededRng(808);
+        ctx.fillStyle = '#e3aa12';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.fillStyle = '#0d0f13';
+        for (let i = -512; i < 1024; i += 128) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0); ctx.lineTo(i + 64, 0); ctx.lineTo(i + 64 + 512, 512); ctx.lineTo(i + 512, 512);
+          ctx.closePath(); ctx.fill();
+        }
+        // chipped paint
+        for (let i = 0; i < 420; i++) {
+          const x = rng() * 512, y = rng() * 512, r = 1 + rng() * 4;
+          ctx.fillStyle = rng() < 0.6 ? 'rgba(30,34,40,0.75)' : 'rgba(120,128,140,0.55)';
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        for (let i = 0; i < 80; i++) {
+          const x = rng() * 512, y = rng() * 512, len = 30 + rng() * 90;
+          ctx.fillStyle = 'rgba(10,10,12,' + (0.08 + rng() * 0.14).toFixed(2) + ')';
+          ctx.fillRect(x, y, 3, len);
+        }
+        return finishTex(c, 0.55);
+      }
+
+      // Side stencil decal (no unit number): chevrons, warning, bay ID, barcode
+      function createStencilTexture() {
+        const [c, ctx] = mkCanvas(1024, 192);
+        const rng = makeSeededRng(4242);
+        ctx.fillStyle = '#1f3050';
+        ctx.fillRect(0, 0, 1024, 192);
+        // subtle panel seam
+        ctx.fillStyle = '#070b13'; ctx.fillRect(0, 0, 1024, 3); ctx.fillRect(0, 189, 1024, 3);
+        ctx.fillStyle = 'rgba(120,150,200,0.22)'; ctx.fillRect(0, 3, 1024, 1);
+        // left chevrons
+        ctx.fillStyle = '#e8b016';
+        for (let i = 0; i < 3; i++) {
+          const x = 26 + i * 46;
+          ctx.beginPath();
+          ctx.moveTo(x, 40); ctx.lineTo(x + 24, 40); ctx.lineTo(x + 54, 96); ctx.lineTo(x + 24, 152); ctx.lineTo(x, 152); ctx.lineTo(x + 30, 96);
+          ctx.closePath(); ctx.fill();
+        }
+        // warning triangle
+        ctx.strokeStyle = '#e8b016'; ctx.lineWidth = 7; ctx.lineJoin = 'miter';
+        ctx.beginPath(); ctx.moveTo(232, 42); ctx.lineTo(276, 136); ctx.lineTo(188, 136); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = '#e8b016'; ctx.fillRect(228, 74, 8, 34); ctx.fillRect(228, 116, 8, 8);
+        // text block
+        ctx.fillStyle = '#e8ecf2';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.font = '900 46px ui-monospace, Menlo, Consolas, monospace';
+        ctx.fillText('DRONE BAY', 312, 88);
+        ctx.font = '700 20px ui-monospace, Menlo, Consolas, monospace';
+        ctx.fillStyle = '#b7c3d4';
+        ctx.fillText('KEEP CLEAR OF DROP ZONE  /  AG FIELD ACTIVE', 314, 124);
+        ctx.fillStyle = '#e8b016';
+        ctx.fillText('STACHEL-DIV  //  AIR WING 3', 314, 152);
+        // barcode block
+        let bxp = 820;
+        while (bxp < 1000) {
+          const w = 2 + Math.floor(rng() * 6);
+          ctx.fillStyle = rng() < 0.65 ? '#d9dfe8' : '#1f3050';
+          ctx.fillRect(bxp, 52, w, 72);
+          bxp += w + 1;
+        }
+        ctx.fillStyle = '#e8b016'; ctx.fillRect(820, 134, 180, 10);
+        // weathering
+        for (let i = 0; i < 90; i++) {
+          const x = rng() * 1024, y = rng() * 192;
+          ctx.fillStyle = 'rgba(10,14,22,' + (0.15 + rng() * 0.3).toFixed(2) + ')';
+          ctx.fillRect(x, y, 2 + rng() * 8, 1 + rng() * 3);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 8;
+        return tex;
+      }
+
+      /* =========================================================================
+       * 2. VALIDATED HARD-SURFACE EXTRUDE & SOLID GEOMETRY HELPERS
+       *    All extruded polygons are strictly simple (non-self-intersecting,
+       *    zero invalid holes) and explicitly centered along their extrusion axis.
+       * ========================================================================= */
+      function buildCleanShape(pts) {
+        if (!Array.isArray(pts) || pts.length < 3) {
+          throw new Error('Invalid polygon points for THREE.Shape');
+        }
+        const shape = new THREE.Shape();
+        for (let i = 0; i < pts.length; i++) {
+          const x = pts[i][0];
+          const y = pts[i][1];
+          if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            throw new Error(`NaN/Infinite coordinate in shape at index ${i}`);
+          }
+          if (i === 0) shape.moveTo(x, y);
+          else shape.lineTo(x, y);
+        }
+        shape.closePath();
+        return shape;
+      }
+
+      // Extrude a 2D XY side-profile polygon along Z, centered explicitly at Z = 0
+      function extrudeXY(pts, depth, bevel = 0.06) {
+        const shape = buildCleanShape(pts);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth,
+          bevelEnabled: bevel > 0,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: 2,
+          curveSegments: 1,
+          steps: 1
+        });
+        geo.translate(0, 0, -depth * 0.5);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // Extrude a 2D XZ top-down polygon along Y, centered explicitly at Y = 0
+      function extrudeXZ(pts, height, bevel = 0.05) {
+        const mapped = pts.map(([x, z]) => [x, -z]);
+        const shape = buildCleanShape(mapped);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: height,
+          bevelEnabled: bevel > 0,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: 2,
+          curveSegments: 1,
+          steps: 1
+        });
+        geo.translate(0, 0, -height * 0.5);
+        geo.rotateX(-Math.PI / 2);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // Extrude a 2D YZ cross-section polygon along X, centered explicitly at X = 0
+      // Input pts are [z, y]; mapped to shape [-z, y] so rotateY(+PI/2) places Z'=z, Y'=y, X'=depth
+      function extrudeYZ(pts, lengthX, bevel = 0.05) {
+        const mapped = pts.map(([z, y]) => [-z, y]);
+        const shape = buildCleanShape(mapped);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: lengthX,
+          bevelEnabled: bevel > 0,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: 2,
+          curveSegments: 1,
+          steps: 1
+        });
+        geo.translate(0, 0, -lengthX * 0.5);
+        geo.rotateY(Math.PI / 2);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function addPart(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], name = '') {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        mesh.rotation.set(rot[0], rot[1], rot[2]);
+        if (name) mesh.name = name;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      function addCylinderLink(parent, p1, p2, radius, mat, radialSegs = 8, name = '') {
+        const v1 = new THREE.Vector3(...p1);
+        const v2 = new THREE.Vector3(...p2);
+        const dir = new THREE.Vector3().subVectors(v2, v1);
+        const len = dir.length();
+        if (len < 1e-4) return null;
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, radialSegs), mat);
+        mesh.position.copy(v1).add(v2).multiplyScalar(0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        if (name) mesh.name = name;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      /* =========================================================================
+       * 【土台の構造的特徴：L-02 反重力ドローン母艦（大型輸送機シルエット刷新版）】
+       * 1. 段付き輸送機ノーズ（X: -10〜-6）：上段に横長アンバー視界スリットを備えた装甲フライトデッキ、下段に正面コア室を覆う楔形破壊装甲（armor_front）を配置。
+       * 2. ワイド3モジュール輸送胴体＋高翼（X: -6〜+6）：ExtrudeGeometryによる多角形アーチ断面の上部貨物胴体と、連結継ぎ目2箇所の露出骨格リブ＋油圧ジョイント、わずかに下反角のついた高翼（全幅9.0m）と角型翼端反重力ポッドで構成。
+       * 3. 大幅拡張した下部ワイド・ドローン格納庫（長12.4m × 幅5.6m × 深2.0m）：上段滞空機として腹側を最優先に造形し、4区画の観音開き警戒ハッチ（計8枚）の内部にアンバー庫内灯・天井ガントリーレール・2m級ドローン8機を収容。
+       * 4. 輸送機特有の跳ね上げ後部カーゴランプ＋双尾翼統合アイランド艦橋（X: +5〜+10）：急角度で切り上がる後部下面、双垂直尾翼＋高水平尾翼（Hテール）と、後部右舷に非対称配置した空母型管制塔（回転レーダー付き）。
+       * 5. 反重力推進スポンソン＆武装群：ワイド格納庫の両脇（Z: ±3.15）に主脚バルジ兼用の太い反重力スポンソン（下面シアン発光帯＋八角リング計6基）を密着させ、側面小機銃×4と背部6連装ランチャー×1を搭載。
+       * ========================================================================= */
+      const BUILDERS = {
+        L02: () => {
+          const group = new THREE.Group();
+          group.name = 'L02';
+
+          // Mandatory exact direct child groups
+          const hull = new THREE.Group();        hull.name = 'hull';
+          const core = new THREE.Group();        core.name = 'core';
+          const armor_front = new THREE.Group(); armor_front.name = 'armor_front';
+          const armor = new THREE.Group();       armor.name = 'armor';
+          const weapons = new THREE.Group();     weapons.name = 'weapons';
+          const thrusters = new THREE.Group();   thrusters.name = 'thrusters';
+          group.add(hull, core, armor_front, armor, weapons, thrusters);
+
+          // Strict <= 12 Materials (MeshStandardMaterial & MeshBasicMaterial ONLY, all named)
+          // Palette: dark navy armor / black frame / industrial yellow accents
+          const navyTex = createNavyArmorTextures();
+          const plateTex = createDarkPlateTexture();
+          const hazardTex = createHazardStripeTexture();
+          const stencilTex = createStencilTexture();
+
+          const M = {
+            mat_frame:           new THREE.MeshStandardMaterial({ name: 'mat_frame',           color: 0x16191f, roughness: 0.48, metalness: 0.72 }), // 1 black gunmetal
+            mat_dark_metal:      new THREE.MeshStandardMaterial({ name: 'mat_dark_metal',      color: 0x0b0d11, roughness: 0.62, metalness: 0.55 }), // 2 near-black
+            mat_armor_camo:      new THREE.MeshStandardMaterial({ name: 'mat_armor_camo',      map: navyTex.map, bumpMap: navyTex.bump, bumpScale: 1.2, roughness: 0.58, metalness: 0.32 }), // 3 dark navy main armor
+            mat_armor_dark:      new THREE.MeshStandardMaterial({ name: 'mat_armor_dark',      map: plateTex, color: 0xdde4f0, roughness: 0.50, metalness: 0.40 }), // 4 navy-black plate
+            mat_armor_light:     new THREE.MeshStandardMaterial({ name: 'mat_armor_light',     color: 0x2b3f66, roughness: 0.46, metalness: 0.38 }), // 5 raised mid-navy trim
+            mat_yellow:          new THREE.MeshStandardMaterial({ name: 'mat_yellow',          color: 0xe8b016, roughness: 0.42, metalness: 0.22 }), // 6
+            mat_hazard:          new THREE.MeshStandardMaterial({ name: 'mat_hazard',          map: hazardTex,  roughness: 0.48, metalness: 0.22 }), // 7
+            mat_stencil:         new THREE.MeshStandardMaterial({ name: 'mat_stencil',         map: stencilTex, roughness: 0.55, metalness: 0.30 }), // 8
+            mat_emit_amber:      new THREE.MeshBasicMaterial({    name: 'mat_emit_amber',      color: 0xff9f1c }),                                     // 9
+            mat_emit_amber_core: new THREE.MeshBasicMaterial({    name: 'mat_emit_amber_core', color: 0xffb326 }),                                     // 10
+            mat_emit_cyan:       new THREE.MeshBasicMaterial({    name: 'mat_emit_cyan',       color: 0x00dcff }),                                     // 11
+            mat_emit_cyan_core:  new THREE.MeshBasicMaterial({    name: 'mat_emit_cyan_core',  color: 0x38eeff })                                      // 12
+          };
+
+          /* -------------------------------------------------------------------
+           * A. HULL (Transport Upper Spine, Massive Ventral Hangar Bay
+           *          12.4m x 5.6m x 2.0m, 3-Module Exoskeleton Ribs, Core Bay)
+           * ------------------------------------------------------------------- */
+          // 1. Upper Fuselage Structural Spine (X: -6.8 to +9.5, above hangar ceiling Y = -0.80)
+          const upperSpineSide = [
+            [-6.80,  1.25],
+            [-5.60,  1.45],
+            [ 6.40,  1.45],
+            [ 9.45,  1.05],
+            [ 9.55,  0.25],
+            [ 6.60, -0.80],
+            [-6.80, -0.80]
+          ];
+          addPart(hull, extrudeXY(upperSpineSide, 4.30, 0.08), M.mat_dark_metal, [0, 0, 0], [0, 0, 0], 'hull_upper_spine');
+
+          // 2. Massive Expanded Lower Drone Hangar Bay (X: -5.8 to +6.6 [12.4m], Z: -2.8 to +2.8 [5.6m], Y: -2.8 to -0.8 [2.0m])
+          const bayWallSide = [
+            [-5.80, -0.72],
+            [ 6.60, -0.72],
+            [ 6.45, -2.76],
+            [-5.55, -2.76]
+          ];
+          [-2.68, 2.68].forEach((zPos, i) => {
+            addPart(hull, extrudeXY(bayWallSide, 0.24, 0.03), M.mat_dark_metal, [0, 0, zPos], [0, 0, 0], `hull_hangar_wall_${i === 0 ? 'R' : 'L'}`);
+          });
+          // Fore & Aft Bay Bulkheads sealing the 12.4m wide belly cavern
+          addPart(hull, new THREE.BoxGeometry(0.40, 2.04, 5.56), M.mat_frame, [-5.75, -1.78, 0], [0, 0, 0], 'hull_hangar_fore_bulkhead');
+          addPart(hull, new THREE.BoxGeometry(0.40, 2.04, 5.56), M.mat_frame, [ 6.55, -1.78, 0], [0, 0, 0], 'hull_hangar_aft_bulkhead');
+
+          // Hangar Ceiling Deck + Overhead Gantry Rails + Transverse Bay Partition Girders
+          addPart(hull, new THREE.BoxGeometry(12.2, 0.18, 5.20), M.mat_dark_metal, [0.40, -0.80, 0], [0, 0, 0], 'hull_hangar_ceiling');
+          [-1.30, 1.30].forEach((rz, i) => {
+            addPart(hull, new THREE.BoxGeometry(12.0, 0.16, 0.22), M.mat_frame, [0.40, -0.94, rz], [0, 0, 0], `hull_gantry_rail_${i + 1}`);
+          });
+          [-2.70, 0.40, 3.50].forEach((bx, i) => {
+            addPart(hull, new THREE.BoxGeometry(0.22, 0.48, 5.24), M.mat_frame, [bx, -1.06, 0], [0, 0, 0], `hull_bay_divider_${i + 1}`);
+          });
+
+          // Glowing Amber Interior Strip Lights running along both inner bay walls
+          [-2.50, 2.50].forEach((lz, i) => {
+            const strip = addPart(hull, new THREE.BoxGeometry(11.6, 0.13, 0.08), M.mat_emit_amber, [0.40, -1.32, lz], [0, 0, 0], `hull_hangar_light_${i + 1}`);
+            strip.userData.emit = { type: 'beacon', period: 2.2 };
+          });
+
+          // 3. Exposed 3-Module Exoskeleton Arch Ribs (Simple non-self-intersecting C-shape, ZERO holes)
+          // Located at the two cargo seam joints (X = -1.75 and X = +2.55)
+          const ribArchYZ = [
+            [-2.94, -2.74], [-2.94,  0.18], [-2.18,  1.56], [ 2.18,  1.56],
+            [ 2.94,  0.18], [ 2.94, -2.74], [ 2.58, -2.74], [ 2.58,  0.08],
+            [ 1.88,  1.22], [-1.88,  1.22], [-2.58,  0.08], [-2.58, -2.74]
+          ];
+          const cargoRibGeo = extrudeYZ(ribArchYZ, 0.48, 0.04);
+
+          [-1.75, 2.55].forEach((rx, ri) => {
+            const ribGrp = new THREE.Group();
+            ribGrp.name = `hull_cargo_rib_${ri + 1}`;
+            ribGrp.position.set(rx, 0, 0);
+            addPart(ribGrp, cargoRibGeo, M.mat_frame, [0, 0, 0], [0, 0, 0], `cargo_rib_arch_${ri + 1}`);
+            // Exposed dark-gunmetal diagonal coupler struts & yellow lock collar on both flanks
+            [-1, 1].forEach((side) => {
+              addCylinderLink(ribGrp, [-0.55, 0.96, side * 2.66], [0.55, 0.06, side * 2.88], 0.11, M.mat_frame, 8);
+              addCylinderLink(ribGrp, [-0.55, 0.06, side * 2.88], [0.55, 0.96, side * 2.66], 0.09, M.mat_armor_light, 8);
+              addPart(ribGrp, new THREE.BoxGeometry(0.56, 0.22, 0.22), M.mat_yellow, [0, 0.50, side * 2.90]);
+            });
+            hull.add(ribGrp);
+          });
+
+          // 4. Open Recessed Front Core Bay Cavity (X: -8.35 to -6.70, Y: -1.85 to +0.35, Z: -1.55 to +1.55)
+          addPart(hull, new THREE.BoxGeometry(0.42, 2.30, 3.35), M.mat_dark_metal, [-6.72, -0.75, 0], [0, 0, 0], 'hull_core_backwall');
+          [-1.55, 1.55].forEach((zPos, i) => {
+            addPart(hull, extrudeXY([[-8.30, 0.36], [-6.65, 0.46], [-6.65, -1.85], [-8.30, -1.68]], 0.34, 0.04), M.mat_frame, [0, 0, zPos], [0, 0, 0], `hull_core_wall_${i + 1}`);
+          });
+          addPart(hull, new THREE.BoxGeometry(1.75, 0.26, 3.32), M.mat_dark_metal, [-7.50,  0.34, 0]);
+          addPart(hull, new THREE.BoxGeometry(1.75, 0.26, 3.32), M.mat_dark_metal, [-7.50, -1.78, 0]);
+
+          /* -------------------------------------------------------------------
+           * B. CORE (Recessed behind armor_front at X = -7.60, Y = -0.72, Z = 0)
+           * ------------------------------------------------------------------- */
+          addPart(core, new THREE.CylinderGeometry(0.56, 0.70, 0.85, 8), M.mat_frame, [-7.05, -0.72, 0], [0, 0, Math.PI / 2], 'core_mount_pedestal');
+
+          const coreCrystal = addPart(
+            core,
+            new THREE.OctahedronGeometry(0.62, 1),
+            M.mat_emit_amber_core,
+            [-7.62, -0.72, 0],
+            [0, 0, 0],
+            'core_amber_crystal'
+          );
+          coreCrystal.userData.emit = { type: 'beacon', period: 1.6 };
+          coreCrystal.userData.spin = { axis: 'x', speed: 0.35 };
+
+          // Spinning Cyan Energy Ring framing the amber core
+          const coreRingOuter = new THREE.Group();
+          coreRingOuter.name = 'core_cyan_ring';
+          coreRingOuter.position.set(-7.68, -0.72, 0);
+          coreRingOuter.userData.spin = { axis: 'x', speed: 0.75 };
+          const ringMesh = addPart(coreRingOuter, new THREE.TorusGeometry(0.95, 0.10, 6, 8), M.mat_emit_cyan_core, [0, 0, 0], [0, Math.PI / 2, 0], 'core_cyan_torus');
+          ringMesh.userData.emit = { type: 'beacon', period: 1.6 };
+          for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2;
+            addPart(coreRingOuter, new THREE.BoxGeometry(0.20, 0.16, 0.16), M.mat_dark_metal, [0, Math.cos(a) * 0.95, Math.sin(a) * 0.95]);
+          }
+          core.add(coreRingOuter);
+
+          // 4 Mechanical Clamps securing core to bulkhead (clear -X frontal sightline)
+          [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].forEach((ang, i) => {
+            const yo = -0.72 + Math.sin(ang) * 1.15;
+            const zo = Math.cos(ang) * 1.15;
+            const yi = -0.72 + Math.sin(ang) * 0.78;
+            const zi = Math.cos(ang) * 0.78;
+            addCylinderLink(core, [-6.86, yo, zo], [-7.55, yi, zi], 0.10, M.mat_dark_metal, 8, `core_clamp_${i + 1}`);
+            addPart(core, new THREE.BoxGeometry(0.22, 0.16, 0.16), M.mat_yellow, [-7.58, yi, zi]);
+          });
+
+          /* -------------------------------------------------------------------
+           * C. ARMOR_FRONT (Destructible Heavy Angled Wedge Nose Armor)
+           *    X: -9.95 to -6.85, Y: -2.48 to +0.44; hiding exposes core!
+           * ------------------------------------------------------------------- */
+          const frontWedgeSide = [
+            [-6.85,  0.44],
+            [-8.25,  0.38],
+            [-9.94, -0.45],
+            [-9.94, -1.25],
+            [-8.55, -2.45],
+            [-6.85, -2.45]
+          ];
+          addPart(armor_front, extrudeXY(frontWedgeSide, 3.80, 0.06), M.mat_armor_camo, [0, 0, 0], [0, 0, 0], 'armor_front_wedge');
+
+          const frontCheekSide = [
+            [-6.88,  0.22],
+            [-8.32,  0.12],
+            [-9.52, -0.58],
+            [-9.22, -1.42],
+            [-8.08, -2.22],
+            [-6.88, -2.22]
+          ];
+          [-1, 1].forEach((side) => {
+            addPart(armor_front, extrudeXY(frontCheekSide, 0.40, 0.05), M.mat_armor_dark, [0, 0, side * 2.06], [0, side * 0.09, 0], `armor_front_cheek_${side > 0 ? 'L' : 'R'}`);
+          });
+
+          // Hazard chin bumper + industrial yellow warning strip on front glacis
+          addPart(armor_front, new THREE.BoxGeometry(0.55, 0.30, 3.60), M.mat_hazard, [-9.25, -1.88, 0], [0, 0, 0.72], 'armor_front_hazard_chin');
+          addPart(armor_front, new THREE.BoxGeometry(1.08, 0.14, 2.80), M.mat_yellow, [-8.75, 0.12, 0], [0, 0, -0.45], 'armor_front_yellow_trim');
+
+          /* -------------------------------------------------------------------
+           * D. ARMOR (Stepped Transport Flight Deck, Wide 3-Module Cargo Hull,
+           *           Anhedral High Wings, Upswept Cargo Ramp, Twin Tail & Island)
+           * ------------------------------------------------------------------- */
+          // 1. Stepped Military Transport Upper Flight Deck (X: -8.6 to -5.5, Y: +0.38 to +1.76)
+          const cockpitSide = [
+            [-8.58,  0.40],
+            [-7.65,  1.28],
+            [-6.05,  1.72],
+            [-5.48,  1.72],
+            [-5.48,  0.38]
+          ];
+          addPart(armor, extrudeXY(cockpitSide, 3.40, 0.06), M.mat_armor_camo, [0, 0, 0], [0, 0, 0], 'armor_transport_cockpit');
+
+          // Wide Horizontal Amber Cockpit Visor Slit + Side Flight-Deck Windows
+          addPart(armor, new THREE.BoxGeometry(0.42, 0.34, 2.95), M.mat_dark_metal, [-7.94, 0.96, 0], [0, 0, -0.72]);
+          const frontVisor = addPart(armor, new THREE.BoxGeometry(0.16, 0.18, 2.74), M.mat_emit_amber, [-8.08, 0.98, 0], [0, 0, -0.72], 'cockpit_visor_front');
+          frontVisor.userData.emit = { type: 'beacon', period: 2.2 };
+          [-1, 1].forEach((side) => {
+            const sw = addPart(armor, new THREE.BoxGeometry(1.18, 0.18, 0.08), M.mat_emit_amber, [-7.18, 1.08, side * 1.78], [0, 0, 0.12], `cockpit_visor_side_${side > 0 ? 'L' : 'R'}`);
+            sw.userData.emit = { type: 'beacon', period: 2.2 };
+          });
+
+          // 2. Wide 3-Module Transport Fuselage Shells (Simple C-arch YZ cross-section)
+          const shellArchYZ = [
+            [-2.86, -0.76], [-2.86,  0.14], [-2.06,  1.52], [ 2.06,  1.52],
+            [ 2.86,  0.14], [ 2.86, -0.76], [ 2.50, -0.76], [ 2.50,  0.04],
+            [ 1.76,  1.18], [-1.76,  1.18], [-2.50,  0.04], [-2.50, -0.76]
+          ];
+          const cargoShellGeo = extrudeYZ(shellArchYZ, 3.70, 0.05);
+
+          [
+            { cx: -3.85, tag: 'cargo_mod_1' },
+            { cx:  0.40, tag: 'cargo_mod_2' },
+            { cx:  4.65, tag: 'cargo_mod_3' }
+          ].forEach((mod, idx) => {
+            addPart(armor, cargoShellGeo, M.mat_armor_camo, [mod.cx, 0, 0], [0, 0, 0], `armor_${mod.tag}`);
+            // Thick lower side skirt plates framing the massive 5.6m ventral bay
+            [-1, 1].forEach((side) => {
+              addPart(armor, new THREE.BoxGeometry(3.66, 1.94, 0.22), M.mat_armor_dark, [mod.cx, -1.74, side * 2.82]);
+            });
+          });
+
+          // 3. High-Mounted Heavy Anhedral Wings (Z = ±1.90 out to ±4.22, slight -5 deg downward tilt)
+          [-1, 1].forEach((side) => {
+            const sName = side > 0 ? 'L' : 'R';
+            const wingGrp = new THREE.Group();
+            wingGrp.name = `armor_high_wing_${sName}`;
+            wingGrp.position.set(0.45, 1.32, side * 1.90);
+            wingGrp.rotation.x = side * 0.09; // Classic military heavy transport anhedral droop
+
+            const wPts = side > 0
+              ? [[-2.45, 0.0], [2.35, 0.0], [1.65, 2.28], [-1.30, 2.28]]
+              : [[-2.45, 0.0], [-1.30, -2.28], [1.65, -2.28], [2.35, 0.0]];
+            addPart(wingGrp, extrudeXZ(wPts, 0.40, 0.05), M.mat_armor_camo, [0, 0, 0], [0, 0, 0], `wing_main_${sName}`);
+
+            // Yellow leading-edge caution strip along wing front edge
+            addPart(wingGrp, new THREE.BoxGeometry(0.24, 0.34, 2.22), M.mat_yellow, [-1.92, 0, side * 1.12], [0, side * 0.46, 0]);
+            // Thick under-wing root fairing embedding into fuselage shoulder
+            addPart(wingGrp, new THREE.BoxGeometry(3.50, 0.46, 0.85), M.mat_armor_dark, [-0.15, -0.32, side * 0.30]);
+
+            armor.add(wingGrp);
+          });
+
+          // 4. Upswept Rear Cargo Ramp & Tail Fuselage (X: +6.35 to +9.94)
+          const tailRampSide = [
+            [ 6.35,  1.48],
+            [ 9.90,  1.22],
+            [ 9.94,  0.34],
+            [ 6.55, -2.62],
+            [ 6.35, -2.62]
+          ];
+          addPart(armor, extrudeXY(tailRampSide, 4.40, 0.06), M.mat_armor_camo, [0, 0, 0], [0, 0, 0], 'armor_upswept_tail_ramp');
+          addPart(armor, new THREE.BoxGeometry(0.46, 0.24, 3.85), M.mat_hazard, [8.25, -1.06, 0], [0, 0, 0.72]);
+
+          // 5. Twin Canted Vertical Stabilizers + High H/T-Tail Stabilizer (top Y = +2.96)
+          const vFinSide = [
+            [ 6.75,  1.26],
+            [ 8.20,  2.94],
+            [ 9.85,  2.94],
+            [ 9.65,  1.15]
+          ];
+          [-1, 1].forEach((side) => {
+            addPart(armor, extrudeXY(vFinSide, 0.24, 0.04), M.mat_armor_dark, [0, 0, side * 2.10], [side * 0.14, 0, 0], `armor_vfin_${side > 0 ? 'L' : 'R'}`);
+            addPart(armor, new THREE.BoxGeometry(1.45, 0.16, 0.28), M.mat_yellow, [9.02, 2.94, side * 2.30], [side * 0.14, 0, 0]);
+          });
+          const hStabXZ = [
+            [ 8.15, -2.58], [ 9.75, -2.58], [ 9.85,  2.58], [ 8.15,  2.58]
+          ];
+          addPart(armor, extrudeXZ(hStabXZ, 0.22, 0.04), M.mat_armor_camo, [0, 2.78, 0], [0, 0, 0], 'armor_hstab');
+
+          // 6. Asymmetric Carrier Command Island Superstructure on Upper Rear Deck (X: +4.1 to +7.1, Z: -1.05, top Y = +2.98)
+          const island = new THREE.Group();
+          island.name = 'armor_carrier_island';
+          island.position.set(5.55, 1.38, -1.05);
+
+          const islandSide = [
+            [-1.40, 0.00],
+            [ 1.50, 0.00],
+            [ 1.30, 1.24],
+            [-0.92, 1.28],
+            [-1.40, 0.65]
+          ];
+          addPart(island, extrudeXY(islandSide, 1.44, 0.05), M.mat_armor_dark, [0, 0, 0], [0, 0, 0], 'island_superstructure');
+          const islWinFront = addPart(island, new THREE.BoxGeometry(0.14, 0.18, 1.20), M.mat_emit_amber, [-1.36, 0.88, 0], [0, 0, -0.45], 'island_bridge_slit');
+          islWinFront.userData.emit = { type: 'beacon', period: 1.8 };
+          const islWinSide = addPart(island, new THREE.BoxGeometry(0.92, 0.16, 0.08), M.mat_emit_amber, [-0.62, 0.92, 0.78]);
+          islWinSide.userData.emit = { type: 'beacon', period: 1.8 };
+
+          // Rotating Radar Bar atop Island
+          addPart(island, new THREE.BoxGeometry(0.54, 0.24, 0.50), M.mat_frame, [0.35, 1.34, 0]);
+          const radarSpin = new THREE.Group();
+          radarSpin.name = 'island_radar_bar';
+          radarSpin.position.set(0.35, 1.54, 0);
+          radarSpin.userData.spin = { axis: 'y', speed: 0.45 };
+          addPart(radarSpin, new THREE.BoxGeometry(0.18, 0.12, 1.72), M.mat_armor_light, [0, 0, 0]);
+          addPart(radarSpin, new THREE.BoxGeometry(0.20, 0.08, 0.34), M.mat_yellow, [0, 0,  0.68]);
+          addPart(radarSpin, new THREE.BoxGeometry(0.20, 0.08, 0.34), M.mat_yellow, [0, 0, -0.68]);
+          island.add(radarSpin);
+          armor.add(island);
+
+          /* -------------------------------------------------------------------
+           * E. THRUSTERS (Side AG Landing-Gear Sponsons w/ 6 Cyan Rings,
+           *               Wingtip AG Pods, Rear Tail AG Slits)
+           * ------------------------------------------------------------------- */
+          // 1. Thick Side Anti-Gravity Sponsons flanking the massive ventral hangar bay (Z = ±3.18)
+          const sponsonSide = [
+            [-6.45, -0.92],
+            [ 6.95, -0.92],
+            [ 6.50, -2.68],
+            [-6.00, -2.68]
+          ];
+          const sponsonGeo = extrudeXY(sponsonSide, 0.80, 0.06);
+
+          [-1, 1].forEach((side) => {
+            const sName = side > 0 ? 'left' : 'right';
+            const sp = new THREE.Group();
+            sp.name = `thruster_ag_sponson_${sName}`;
+            sp.position.set(0, 0, side * 3.18);
+
+            addPart(sp, sponsonGeo, M.mat_armor_dark, [0, 0, 0], [0, 0, 0], `ag_sponson_hull_${sName}`);
+            // Outer industrial hazard band
+            addPart(sp, new THREE.BoxGeometry(11.6, 0.24, 0.10), M.mat_hazard, [0.25, -2.30, side * 0.45]);
+
+            // Long Underside Cyan Anti-Gravity Emitter Strip + Slit Ribs
+            addPart(sp, new THREE.BoxGeometry(11.6, 0.12, 0.62), M.mat_dark_metal, [0.25, -2.72, 0]);
+            const agStrip = addPart(sp, new THREE.BoxGeometry(11.3, 0.09, 0.42), M.mat_emit_cyan, [0.25, -2.76, 0], [0, 0, 0], `ag_sponson_strip_${sName}`);
+            agStrip.userData.emit = { type: 'flicker' };
+            for (let i = 0; i < 9; i++) {
+              addPart(sp, new THREE.BoxGeometry(0.16, 0.12, 0.64), M.mat_frame, [-4.55 + i * 1.20, -2.76, 0]);
+            }
+
+            // 3 Octagonal Cyan Anti-Gravity Emitter Rings per side (6 rings total)
+            [-4.10, 0.40, 4.90].forEach((rx, ri) => {
+              const ring = addPart(sp, new THREE.TorusGeometry(0.45, 0.08, 6, 8), M.mat_emit_cyan_core, [rx, -2.80, 0], [Math.PI / 2, 0, 0], `ag_ring_${sName}_${ri + 1}`);
+              ring.userData.emit = { type: 'beacon', period: 1.6 };
+            });
+
+            thrusters.add(sp);
+          });
+
+          // 2. Chunky Boxy Anti-Gravity Wingtip Pods (at Z = ±4.22 -> outer edge Z = ±4.50, Width = 9.0m)
+          const tipPodSide = [[-1.70, 0.36], [1.80, 0.32], [2.05, -0.18], [1.60, -0.44], [-1.42, -0.44]];
+          const tipPodGeo = extrudeXY(tipPodSide, 0.54, 0.04);
+          [-1, 1].forEach((side) => {
+            const sName = side > 0 ? 'left' : 'right';
+            const tip = new THREE.Group();
+            tip.name = `thruster_wingtip_pod_${sName}`;
+            tip.position.set(0.55, 1.12, side * 4.21);
+
+            addPart(tip, tipPodGeo, M.mat_armor_dark, [0, 0, 0]);
+            addPart(tip, new THREE.BoxGeometry(2.55, 0.14, 0.60), M.mat_yellow, [0.10, 0.32, 0]);
+            const tipCyan = addPart(tip, new THREE.BoxGeometry(2.70, 0.10, 0.34), M.mat_emit_cyan, [0.10, -0.48, 0], [0, 0, 0], `wingtip_ag_slit_${sName}`);
+            tipCyan.userData.emit = { type: 'flicker' };
+            const navBeacon = addPart(tip, new THREE.BoxGeometry(0.16, 0.22, 0.24), M.mat_emit_amber, [-1.74, 0.04, 0]);
+            navBeacon.userData.emit = { type: 'beacon', period: 1.6 };
+
+            thrusters.add(tip);
+          });
+
+          // 3. Rear Upswept Tail Anti-Gravity Emitter Slits
+          const tailSlits = new THREE.Group();
+          tailSlits.name = 'thruster_tail_ag_slits';
+          tailSlits.position.set(8.30, -1.08, 0);
+          tailSlits.rotation.z = 0.72;
+          addPart(tailSlits, new THREE.BoxGeometry(2.75, 0.16, 3.40), M.mat_dark_metal, [0, 0.06, 0]);
+          [-0.72, 0.0, 0.72].forEach((sx, i) => {
+            const ts = addPart(tailSlits, new THREE.BoxGeometry(0.30, 0.12, 3.10), M.mat_emit_cyan, [sx, -0.04, 0], [0, 0, 0], `tail_ag_slit_${i + 1}`);
+            ts.userData.emit = { type: 'flicker' };
+          });
+          thrusters.add(tailSlits);
+
+          /* -------------------------------------------------------------------
+           * F. WEAPONS (4 Wide Ventral Drop Bays w/ 8 Drones, 4 Side MGs, 1 Dorsal 6-Pod)
+           * ------------------------------------------------------------------- */
+          // Shared angular 2m-class drone silhouette geometry for all 8 internal drones
+          const droneBodyGeo = extrudeXY([[-0.96, 0.04], [-0.28, 0.26], [0.80, 0.20], [0.88, -0.16], [-0.40, -0.18]], 0.58, 0.02);
+          const droneWingGeo = extrudeXZ([[-0.22, -0.74], [0.46, -0.74], [0.64, 0], [0.46, 0.74], [-0.22, 0.74], [-0.46, 0]], 0.10, 0.02);
+
+          function buildStoredDrone(tag) {
+            const d = new THREE.Group();
+            d.name = `drone_unit_${tag}`;
+            addPart(d, droneBodyGeo, M.mat_armor_light, [0, 0, 0]);
+            addPart(d, droneWingGeo, M.mat_armor_dark, [0.12, 0.02, 0]);
+            addPart(d, new THREE.BoxGeometry(0.42, 0.08, 0.64), M.mat_yellow, [0.16, -0.15, 0]);
+            const eye = addPart(d, new THREE.BoxGeometry(0.12, 0.11, 0.26), M.mat_emit_amber, [-0.92, 0.02, 0]);
+            eye.userData.emit = { type: 'beacon', period: 1.6 };
+            return d;
+          }
+
+          // 1. Four Massive Ventral Drop Hatches (`wpn_drop_hatch_1` .. `4`)
+          const bayCentersX = [-4.25, -1.15, 1.95, 5.05];
+          const doorLenX = 2.84;
+          const doorHalfW = 2.38; // Left + Right = 4.76m wide open drop bay
+          const doorGeo = new THREE.BoxGeometry(doorLenX, 0.16, doorHalfW);
+          const hatchControllers = [];
+
+          bayCentersX.forEach((bx, idx) => {
+            const num = idx + 1;
+            const hatch = new THREE.Group();
+            hatch.name = `wpn_drop_hatch_${num}`;
+            hatch.position.set(bx, -2.76, 0);
+
+            // Yellow perimeter frame rails
+            addPart(hatch, new THREE.BoxGeometry(doorLenX + 0.16, 0.12, 0.16), M.mat_yellow, [0, 0.04,  doorHalfW + 0.10]);
+            addPart(hatch, new THREE.BoxGeometry(doorLenX + 0.16, 0.12, 0.16), M.mat_yellow, [0, 0.04, -doorHalfW - 0.10]);
+
+            // Twin-Drone Drop Rack (2 drones side-by-side at Z = ±1.26 -> 8 drones total)
+            const rack = new THREE.Group();
+            rack.name = `hatch_drone_rack_${num}`;
+            rack.position.set(0, 1.38, 0);
+            addPart(rack, new THREE.BoxGeometry(0.30, 0.20, 3.20), M.mat_frame, [0, 0.34, 0]);
+            [-1.26, 1.26].forEach((dz, di) => {
+              addPart(rack, new THREE.BoxGeometry(0.42, 0.34, 0.26), M.mat_dark_metal, [0, 0.18, dz]);
+              const drone = buildStoredDrone(`${num}_${di + 1}`);
+              drone.position.set(0, -0.06, dz);
+              rack.add(drone);
+            });
+            hatch.add(rack);
+
+            // Left (+Z) & Right (-Z) Wide Hazard Clamshell Doors opening outward
+            const leftDoorPivot = new THREE.Group();
+            leftDoorPivot.name = `hatch_${num}_door_left`;
+            leftDoorPivot.position.set(0, -0.02, doorHalfW + 0.04);
+            addPart(leftDoorPivot, doorGeo, M.mat_hazard, [0, 0, -doorHalfW * 0.5]);
+            addPart(leftDoorPivot, new THREE.BoxGeometry(doorLenX, 0.20, 0.16), M.mat_frame, [0, 0.02, -0.08]);
+            hatch.add(leftDoorPivot);
+
+            const rightDoorPivot = new THREE.Group();
+            rightDoorPivot.name = `hatch_${num}_door_right`;
+            rightDoorPivot.position.set(0, -0.02, -doorHalfW - 0.04);
+            addPart(rightDoorPivot, doorGeo, M.mat_hazard, [0, 0, doorHalfW * 0.5]);
+            addPart(rightDoorPivot, new THREE.BoxGeometry(doorLenX, 0.20, 0.16), M.mat_frame, [0, 0.02, 0.08]);
+            hatch.add(rightDoorPivot);
+
+            // Empty Object3D muzzle drop point
+            const muzzleDrop = new THREE.Object3D();
+            muzzleDrop.name = `muzzle_drop_hatch_${num}`;
+            muzzleDrop.position.set(0, -0.38, 0);
+            hatch.add(muzzleDrop);
+
+            hatchControllers.push({ leftDoorPivot, rightDoorPivot, rack });
+            weapons.add(hatch);
+          });
+          group.userData.hatchControllers = hatchControllers;
+
+          // 2. Four Side-Mounted Articulated Small Autocannons (pointing -X)
+          const mgRecGeo = extrudeXY([[-0.54, 0.22], [0.64, 0.24], [0.76, -0.14], [0.56, -0.28], [-0.54, -0.24]], 0.64, 0.04);
+          const mgBarrelGeo = new THREE.CylinderGeometry(0.07, 0.082, 1.48, 8);
+          mgBarrelGeo.rotateZ(Math.PI / 2);
+
+          [
+            { x: -4.55, side:  1, tag: 'fl' },
+            { x: -4.55, side: -1, tag: 'fr' },
+            { x:  4.75, side:  1, tag: 'rl' },
+            { x:  4.75, side: -1, tag: 'rr' }
+          ].forEach(({ x, side, tag }) => {
+            const mg = new THREE.Group();
+            mg.name = `wpn_side_mg_${tag}`;
+            mg.position.set(x, -1.42, side * 3.74);
+
+            addPart(mg, new THREE.CylinderGeometry(0.40, 0.44, 0.50, 8), M.mat_dark_metal, [0.04, 0, -side * 0.25], [Math.PI / 2, 0, 0]);
+            addPart(mg, new THREE.BoxGeometry(0.58, 0.46, 0.28), M.mat_yellow, [0.22, -0.04, side * 0.34]);
+            addPart(mg, mgRecGeo, M.mat_armor_dark, [0.06, 0, 0]);
+            [-0.15, 0.15].forEach((by) => {
+              addPart(mg, mgBarrelGeo, M.mat_frame, [-1.10, by, 0]);
+            });
+            addPart(mg, new THREE.BoxGeometry(0.22, 0.48, 0.32), M.mat_armor_light, [-1.66, 0, 0]);
+
+            const muzzleMG = new THREE.Object3D();
+            muzzleMG.name = `muzzle_side_mg_${tag}`;
+            muzzleMG.position.set(-1.92, 0, 0);
+            mg.add(muzzleMG);
+            weapons.add(mg);
+          });
+
+          // 3. One Dorsal 6-Tube Boxy Missile Launcher (forward upper spine at X = -2.95, Y = +2.08)
+          const dorsalPod = new THREE.Group();
+          dorsalPod.name = 'wpn_dorsal_launcher';
+          dorsalPod.position.set(-2.95, 2.08, 0);
+
+          addPart(dorsalPod, new THREE.CylinderGeometry(0.92, 1.08, 0.62, 8), M.mat_dark_metal, [0, -0.44, 0]);
+          addPart(dorsalPod, new THREE.CylinderGeometry(0.98, 0.98, 0.14, 8), M.mat_yellow, [0, -0.20, 0]);
+
+          const podElev = new THREE.Group();
+          podElev.name = 'dorsal_launcher_pod';
+          podElev.position.set(0, 0.12, 0);
+          podElev.rotation.z = -0.14;
+
+          const podSide = [[-1.50, 0.64], [1.32, 0.64], [1.58, 0.30], [1.58, -0.30], [1.32, -0.64], [-1.50, -0.64]];
+          addPart(podElev, extrudeXY(podSide, 1.64, 0.06), M.mat_armor_camo, [0, 0, 0]);
+          addPart(podElev, new THREE.BoxGeometry(0.24, 1.40, 1.76), M.mat_hazard, [-1.48, 0, 0]);
+          addPart(podElev, new THREE.BoxGeometry(0.14, 1.08, 1.46), M.mat_dark_metal, [-1.56, 0, 0]);
+
+          const warheadGeo = new THREE.ConeGeometry(0.14, 0.34, 8);
+          warheadGeo.rotateZ(Math.PI / 2);
+          [-0.44, 0, 0.44].forEach((cz) => {
+            [-0.25, 0.25].forEach((cy) => {
+              addPart(podElev, warheadGeo, M.mat_yellow, [-1.70, cy, cz]);
+            });
+          });
+
+          const muzzleDorsal = new THREE.Object3D();
+          muzzleDorsal.name = 'muzzle_dorsal_launcher';
+          muzzleDorsal.position.set(-1.90, 0, 0);
+          podElev.add(muzzleDorsal);
+
+          dorsalPod.add(podElev);
+          weapons.add(dorsalPod);
+
+          /* -------------------------------------------------------------------
+           * G. DETAIL PASS (stage 2): layered armor, bevels, bolts, vents,
+           *    conduits, flaps, antennas. Priority: side & side-oblique views.
+           * ------------------------------------------------------------------- */
+          const SIDES = [1, -1];
+          const sideTag = (s) => (s > 0 ? 'L' : 'R');
+
+          // Shared detail geometries
+          const boltGeoZ = new THREE.CylinderGeometry(0.045, 0.045, 0.07, 6); boltGeoZ.rotateX(Math.PI / 2);
+          const boltGeoY = new THREE.CylinderGeometry(0.045, 0.045, 0.07, 6);
+          const boltGeoX = new THREE.CylinderGeometry(0.045, 0.045, 0.07, 6); boltGeoX.rotateZ(Math.PI / 2);
+          const slatGeo = new THREE.BoxGeometry(0.07, 0.34, 0.10);
+
+          // Chamfered plate, profile in XY, thickness along Z (centered)
+          function chamferPlateGeo(w, h, t, c, bevel = 0.025) {
+            const hw = w / 2, hh = h / 2;
+            return extrudeXY([
+              [-hw + c, hh], [hw - c * 0.4, hh], [hw, hh - c * 0.4], [hw, -hh + c],
+              [hw - c, -hh], [-hw + c * 0.4, -hh], [-hw, -hh + c * 0.4], [-hw, hh - c]
+            ], t, bevel);
+          }
+          // Row of bolts between two points (face normal along Z)
+          function boltRowZ(parent, x0, x1, y, z, n) {
+            for (let i = 0; i < n; i++) {
+              const x = n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1);
+              addPart(parent, boltGeoZ, M.mat_frame, [x, y, z]);
+            }
+          }
+          // Louver bank on a face (normal ±Z)
+          function louverBank(parent, x0, y, z, n, side, pitch = 0.16) {
+            addPart(parent, new THREE.BoxGeometry(pitch * n + 0.12, 0.46, 0.05), M.mat_dark_metal, [x0 + (pitch * (n - 1)) / 2, y, z]);
+            for (let i = 0; i < n; i++) {
+              addPart(parent, slatGeo, M.mat_frame, [x0 + i * pitch, y, z + side * 0.04], [0, side * 0.55, 0]);
+            }
+          }
+
+          /* ---- G1. Sponson outer faces: layered armor, top lip, louvers, bolts ---- */
+          SIDES.forEach((side) => {
+            const sp = group.getObjectByName(`thruster_ag_sponson_${side > 0 ? 'left' : 'right'}`);
+            if (!sp) return;
+            const f0 = side * 0.46; // outer face (local)
+
+            // top overhang lip + yellow edge line
+            addPart(sp, extrudeYZ([[-0.52, 0.0], [0.52, 0.0], [0.62, -0.10], [-0.42, -0.14]].map(([z, y]) => [z * side, y]), 13.2, 0.03), M.mat_armor_dark, [0.25, -0.80, 0], [0, 0, 0], `sponson_lip_${sideTag(side)}`);
+            addPart(sp, new THREE.BoxGeometry(12.9, 0.05, 0.05), M.mat_yellow, [0.25, -0.93, side * 0.64]);
+
+            // large layered armor plates (avoid MG mounts at x -4.55 / +4.75)
+            const plates = [
+              { x0: -6.30, x1: -5.55 },
+              { x0: -3.60, x1: -0.15 },
+              { x0:  0.15, x1:  3.70 },
+              { x0:  5.80, x1:  6.75 }
+            ];
+            plates.forEach((p, i) => {
+              const w = p.x1 - p.x0, cx = (p.x0 + p.x1) / 2;
+              const pl = addPart(sp, chamferPlateGeo(w, 1.18, 0.20, 0.22, 0.04), M.mat_armor_camo, [cx, -1.62, f0 + side * 0.12], [0, 0, 0], `sponson_plate_${sideTag(side)}_${i + 1}`);
+              if (w > 2) {
+                // second raised layer
+                addPart(sp, chamferPlateGeo(w - 0.9, 0.50, 0.08, 0.14, 0.02), M.mat_armor_light, [cx - 0.15, -1.42, f0 + side * 0.27]);
+                boltRowZ(sp, p.x0 + 0.18, p.x1 - 0.18, -1.12, f0 + side * 0.24, 9);
+                boltRowZ(sp, p.x0 + 0.30, p.x1 - 0.30, -2.12, f0 + side * 0.24, 7);
+                // louver bank on lower half
+                louverBank(sp, cx - 0.65, -1.88, f0 + side * 0.24, 9, side);
+                // vertical seam split
+                addPart(sp, new THREE.BoxGeometry(0.05, 1.10, 0.04), M.mat_dark_metal, [cx + w * 0.30, -1.62, f0 + side * 0.27]);
+              }
+            });
+
+            // AG emitter housings (octagonal rims) above each cyan ring, seen from side
+            [-4.10, 0.40, 4.90].forEach((rx) => {
+              addPart(sp, new THREE.CylinderGeometry(0.62, 0.70, 0.16, 8), M.mat_frame, [rx, -2.64, 0], [0, Math.PI / 8, 0]);
+            });
+            // lower chamfer skirt (black) along the outer bottom edge
+            addPart(sp, extrudeYZ([[0.00, 0.0], [0.18, 0.0], [0.10, -0.22], [0.00, -0.22]].map(([z, y]) => [z * side + f0, y]), 12.4, 0.02), M.mat_frame, [0.25, -2.42, 0]);
+          });
+
+          /* ---- G2. Fuselage side band: conduits, brackets, stencils, vent strips ---- */
+          SIDES.forEach((side) => {
+            const zf = side * 2.86;
+            // twin conduits along the full cargo length
+            addCylinderLink(hull, [-5.6, -0.64, side * 3.00], [6.4, -0.64, side * 3.00], 0.075, M.mat_frame, 8, `conduit_main_${sideTag(side)}`);
+            addCylinderLink(hull, [-5.6, -0.47, side * 3.03], [6.4, -0.47, side * 3.03], 0.050, M.mat_dark_metal, 8);
+            for (let x = -5.3; x <= 6.2; x += 1.15) {
+              addPart(hull, new THREE.BoxGeometry(0.12, 0.34, 0.18), M.mat_armor_light, [x, -0.56, side * 2.96]);
+            }
+            // yellow pipe bands
+            [-4.6, -0.4, 3.8].forEach((x) => addPart(hull, new THREE.CylinderGeometry(0.085, 0.085, 0.14, 8), M.mat_yellow, [x, -0.64, side * 3.00], [0, 0, Math.PI / 2]));
+
+            // crease highlight line where the side wall meets the shoulder chamfer
+            addPart(armor, new THREE.BoxGeometry(12.1, 0.07, 0.08), M.mat_armor_light, [0.40, 0.16, side * 2.90]);
+
+            // per-module side band treatment
+            [-3.85, 0.40, 4.65].forEach((cx, mi) => {
+              if (mi === 1) {
+                const st = addPart(armor, new THREE.BoxGeometry(2.70, 0.50, 0.04), M.mat_stencil, [cx, -0.13, side * 2.905], [0, side > 0 ? 0 : Math.PI, 0], `armor_stencil_${sideTag(side)}`);
+                st.userData.decal = true;
+              } else {
+                addPart(armor, chamferPlateGeo(3.10, 0.46, 0.08, 0.10, 0.02), M.mat_armor_light, [cx, -0.13, zf + side * 0.05]);
+                for (let k = 0; k < 9; k++) {
+                  addPart(armor, new THREE.BoxGeometry(0.07, 0.28, 0.04), M.mat_dark_metal, [cx - 1.20 + k * 0.30, -0.13, zf + side * 0.10]);
+                }
+              }
+              // shoulder chamfer plates (skip middle module where wing root sits)
+              if (mi !== 1) {
+                [-0.92, 0.92].forEach((dx) => {
+                  const pl = addPart(armor, chamferPlateGeo(1.72, 1.10, 0.10, 0.16, 0.025), M.mat_armor_camo,
+                    [cx + dx, 0.86, side * 2.55], [-side * Math.PI / 6, 0, 0]);
+                  pl.name = `shoulder_plate_${sideTag(side)}_${mi + 1}`;
+                });
+              }
+            });
+          });
+
+          /* ---- G3. Seam ribs: thicker exposed couplers with hydraulic pistons ---- */
+          [-1.75, 2.55].forEach((rx) => {
+            SIDES.forEach((side) => {
+              addCylinderLink(hull, [rx - 0.30, -0.70, side * 3.14], [rx - 0.30, -0.05, side * 3.14], 0.09, M.mat_frame, 8);
+              addCylinderLink(hull, [rx - 0.30, -0.10, side * 3.14], [rx - 0.30, 0.40, side * 3.14], 0.055, M.mat_armor_light, 8);
+              addPart(hull, new THREE.BoxGeometry(0.30, 0.18, 0.32), M.mat_yellow, [rx - 0.30, -0.72, side * 3.02]);
+              addPart(hull, new THREE.BoxGeometry(0.24, 0.14, 0.50), M.mat_frame, [rx - 0.30, 0.42, side * 2.94]);
+              addPart(hull, new THREE.BoxGeometry(0.56, 0.10, 0.10), M.mat_hazard, [rx, 1.30, side * 2.20], [-side * Math.PI / 6, 0, 0]);
+            });
+          });
+
+          /* ---- G4. Nose cheeks: stepped applique, sensors, glacis ridge ---- */
+          SIDES.forEach((side) => {
+            // same transform as the original cheek plates (pos z ±2.06, yaw ±0.09)
+            const ck = new THREE.Group();
+            ck.position.set(0, 0, side * 2.06);
+            ck.rotation.y = side * 0.09;
+            armor_front.add(ck);
+            const zo = (d) => side * d; // local outward offset
+            const cheekInset = [
+              [-7.05, 0.02], [-8.25, -0.06], [-9.15, -0.62], [-8.92, -1.30], [-7.98, -1.96], [-7.05, -1.96]
+            ];
+            addPart(ck, extrudeXY(cheekInset, 0.10, 0.03), M.mat_armor_light, [0, 0, zo(0.27)], [0, 0, 0], `armor_front_applique_${sideTag(side)}`);
+            const cheekInset2 = [[-7.10, -0.30], [-8.05, -0.36], [-8.55, -0.80], [-8.05, -1.55], [-7.10, -1.55]];
+            addPart(ck, extrudeXY(cheekInset2, 0.08, 0.02), M.mat_armor_camo, [0, 0, zo(0.36)]);
+            [[-7.3, -0.12], [-7.8, -0.15], [-8.3, -0.20], [-7.3, -1.80], [-7.8, -1.80]].forEach(([x, y]) => addPart(ck, boltGeoZ, M.mat_frame, [x, y, zo(0.34)]));
+            addPart(ck, new THREE.BoxGeometry(0.62, 0.34, 0.22), M.mat_dark_metal, [-8.70, -1.05, zo(0.36)]);
+            [-8.88, -8.70, -8.52].forEach((x, i) => {
+              const ln = addPart(ck, new THREE.CylinderGeometry(0.065, 0.065, 0.06, 8), M.mat_emit_amber, [x, -1.05, zo(0.48)], [Math.PI / 2, 0, 0]);
+              if (i === 1) ln.userData.emit = { type: 'beacon', period: 1.2 };
+            });
+            addPart(ck, new THREE.BoxGeometry(1.6, 0.07, 0.05), M.mat_yellow, [-7.85, -1.70, zo(0.42)]);
+          });
+          // central glacis ridge + ram plates
+          addPart(armor_front, new THREE.BoxGeometry(1.95, 0.18, 0.46), M.mat_armor_light, [-9.08, 0.02, 0], [0, 0, 0.455], 'armor_front_ridge');
+          SIDES.forEach((side) => {
+            addPart(armor_front, new THREE.BoxGeometry(1.5, 0.10, 0.62), M.mat_armor_dark, [-9.12, 0.03, side * 1.18], [0, 0, 0.455]);
+          });
+
+          /* ---- G5. Cockpit: armored brow hood, window frames, blade antennas ---- */
+          addPart(armor, new THREE.BoxGeometry(0.85, 0.12, 3.30), M.mat_armor_dark, [-7.62, 1.36, 0], [0, 0, 0.46], 'cockpit_brow');
+          SIDES.forEach((side) => {
+            addPart(armor, new THREE.BoxGeometry(1.40, 0.34, 0.05), M.mat_frame, [-7.18, 1.08, side * 1.76], [0, 0, 0.12]);
+            addPart(armor, chamferPlateGeo(1.25, 0.55, 0.08, 0.12), M.mat_armor_light, [-6.25, 0.85, side * 1.76]);
+          });
+          [[-6.0, 0.5], [-5.85, -0.5]].forEach(([x, z]) => {
+            addPart(armor, extrudeXY([[0, 0], [0.42, 0], [0.12, 0.62], [0.02, 0.62]], 0.05, 0.0), M.mat_frame, [x, 1.70, z]);
+          });
+
+          /* ---- G6. Wings: trailing flaps, actuator canoes, fences ---- */
+          SIDES.forEach((side) => {
+            const wg = group.getObjectByName(`armor_high_wing_${sideTag(side)}`);
+            if (!wg) return;
+            // flap segments (slightly drooped)
+            [0.55, 1.55].forEach((zc) => {
+              addPart(wg, new THREE.BoxGeometry(0.55, 0.12, 0.92), M.mat_armor_dark, [2.55 - zc * 0.307, -0.12, side * zc], [0, 0, -0.18]);
+            });
+            // actuator canoe fairings hanging under the wing (side silhouette)
+            const canoe = [[-1.2, 0.0], [1.6, 0.0], [2.4, -0.10], [1.4, -0.34], [-0.9, -0.30]];
+            [0.80, 1.75].forEach((zc) => {
+              addPart(wg, extrudeXY(canoe, 0.20, 0.03), M.mat_armor_dark, [0.2 - zc * 0.15, -0.20, side * zc]);
+            });
+            // wing fence (blade)
+            addPart(wg, extrudeXY([[-1.85, 0.0], [0.9, 0.0], [0.6, 0.22], [-1.35, 0.30]], 0.05, 0.0), M.mat_armor_light, [0, 0.22, side * 1.25]);
+            // yellow walk-line
+            addPart(wg, new THREE.BoxGeometry(2.8, 0.02, 0.05), M.mat_yellow, [0.1, 0.23, side * 0.45]);
+          });
+
+          /* ---- G7. Tail: rudders, fin leading edges, ramp strakes ---- */
+          SIDES.forEach((side) => {
+            const z = side * 2.10;
+            addPart(armor, extrudeXY([[9.05, 1.38], [9.68, 1.32], [9.86, 2.86], [9.05, 2.86]], 0.30, 0.03), M.mat_armor_light, [0, 0, z], [side * 0.14, 0, 0], `rudder_${sideTag(side)}`);
+            addPart(armor, extrudeXY([[6.85, 1.30], [7.15, 1.30], [8.35, 2.80], [8.05, 2.80]], 0.32, 0.02), M.mat_frame, [0, 0, z], [side * 0.14, 0, 0]);
+            const fb = addPart(armor, new THREE.BoxGeometry(0.16, 0.16, 0.10), M.mat_emit_amber, [9.80, 2.70, z + side * 0.42], [side * 0.14, 0, 0]);
+            fb.userData.emit = { type: 'beacon', period: 1.6 };
+            // ramp side strake panel + hinge drums
+            addPart(armor, extrudeXY([[6.75, 1.18], [9.45, 0.98], [9.48, 0.45], [7.10, -2.10], [6.75, -2.10]], 0.10, 0.03), M.mat_armor_camo, [0, 0, side * 2.28]);
+            addPart(armor, extrudeXY([[7.10, 0.70], [9.10, 0.58], [9.10, 0.35], [7.45, -1.40], [7.10, -1.40]], 0.06, 0.02), M.mat_armor_light, [0, 0, side * 2.36]);
+            louverBank(armor, 7.35, 0.45, side * 2.40, 6, side, 0.18);
+            addPart(armor, new THREE.CylinderGeometry(0.16, 0.16, 0.36, 8), M.mat_frame, [6.62, -2.48, side * 1.95], [Math.PI / 2, 0, 0]);
+          });
+
+          /* ---- G8. Carrier island: mast, antennas, layered plates ---- */
+          const isl = group.getObjectByName('armor_carrier_island');
+          if (isl) {
+            addCylinderLink(isl, [0.95, 1.24, -0.2], [0.95, 2.55, -0.2], 0.06, M.mat_frame, 8);
+            addPart(isl, new THREE.BoxGeometry(0.06, 0.06, 0.9), M.mat_frame, [0.95, 2.25, -0.2]);
+            addPart(isl, new THREE.BoxGeometry(0.06, 0.06, 0.6), M.mat_frame, [0.95, 2.45, -0.2]);
+            const tb = addPart(isl, new THREE.BoxGeometry(0.14, 0.14, 0.14), M.mat_emit_amber, [0.95, 2.62, -0.2]);
+            tb.userData.emit = { type: 'beacon', period: 0.9 };
+            addPart(isl, chamferPlateGeo(2.1, 0.55, 0.08, 0.12), M.mat_armor_light, [0.0, 0.45, 0.76]);
+            addPart(isl, chamferPlateGeo(2.1, 0.55, 0.08, 0.12), M.mat_armor_light, [0.0, 0.45, -0.76]);
+            boltRowZ(isl, -1.0, 1.1, 0.08, 0.78, 7);
+            addPart(isl, new THREE.CylinderGeometry(0.22, 0.30, 0.22, 8), M.mat_armor_dark, [-0.75, 1.42, 0]);
+            addPart(isl, new THREE.SphereGeometry(0.22, 8, 5), M.mat_dark_metal, [-0.75, 1.58, 0]);
+          }
+
+          /* ---- G9. Dorsal spine ridge & vents ---- */
+          addPart(armor, new THREE.BoxGeometry(10.8, 0.10, 0.50), M.mat_armor_light, [0.95, 1.58, 0.0]);
+          [-3.85, 4.65].forEach((cx) => {
+            SIDES.forEach((s2) => {
+              addPart(armor, new THREE.BoxGeometry(1.30, 0.06, 0.62), M.mat_dark_metal, [cx, 1.58, s2 * 1.05]);
+              for (let k = 0; k < 7; k++) addPart(armor, new THREE.BoxGeometry(0.06, 0.07, 0.56), M.mat_frame, [cx - 0.54 + k * 0.18, 1.62, s2 * 1.05], [0, 0, 0.5]);
+            });
+          });
+
+          /* ---- G10. Side autocannons: armored cowls, ammo boxes, cooling rings ---- */
+          ['fl', 'fr', 'rl', 'rr'].forEach((tag) => {
+            const mg = group.getObjectByName(`wpn_side_mg_${tag}`);
+            if (!mg) return;
+            const side = tag.endsWith('l') ? 1 : -1;
+            const cowl = [[-0.80, 0.42], [0.85, 0.46], [1.08, 0.05], [0.88, -0.42], [-0.55, -0.42], [-0.92, 0.02]];
+            addPart(mg, extrudeXY(cowl, 0.10, 0.03), M.mat_armor_camo, [0.05, 0, side * 0.54], [0, 0, 0], `mg_cowl_${tag}`);
+            addPart(mg, new THREE.BoxGeometry(1.20, 0.06, 0.06), M.mat_yellow, [0.10, 0.30, side * 0.63]);
+            boltRowZ(mg, -0.55, 0.75, -0.30, side * 0.62, 5);
+            addPart(mg, new THREE.BoxGeometry(0.50, 0.40, 0.36), M.mat_armor_dark, [0.75, 0.10, side * 0.10]);
+            [-0.15, 0.15].forEach((by) => {
+              [-1.50, -1.20, -0.90].forEach((rx) => addPart(mg, new THREE.CylinderGeometry(0.11, 0.11, 0.07, 8), M.mat_dark_metal, [rx, by, 0], [0, 0, Math.PI / 2]));
+            });
+          });
+
+          /* ---- G11. Hatch doors: underside stiffener ribs + hinge knuckles ---- */
+          hatchControllers.forEach((hc) => {
+            [[hc.leftDoorPivot, -1], [hc.rightDoorPivot, 1]].forEach(([pv, dir]) => {
+              // door skin: navy armor; hazard only as a band along the opening edge
+              if (pv.children[0]) pv.children[0].material = M.mat_armor_camo;
+              addPart(pv, new THREE.BoxGeometry(doorLenX - 0.10, 0.04, 0.42), M.mat_hazard, [0, -0.11, dir * (doorHalfW - 0.26)]);
+              [-0.95, 0, 0.95].forEach((rx) => addPart(pv, new THREE.BoxGeometry(0.10, 0.08, doorHalfW - 0.25), M.mat_frame, [rx, -0.12, dir * doorHalfW * 0.5]));
+              [-1.1, 1.1].forEach((rx) => addPart(pv, new THREE.CylinderGeometry(0.09, 0.09, 0.30, 8), M.mat_frame, [rx, 0.0, 0], [0, 0, Math.PI / 2]));
+            });
+          });
+
+          /* ---- G12. Module end rims: thick C-frames that segment the cargo hull ---- */
+          const rimYZ = [
+            [-3.00, -0.84], [-3.00,  0.18], [-2.12,  1.66], [ 2.12,  1.66],
+            [ 3.00,  0.18], [ 3.00, -0.84], [ 2.72, -0.84], [ 2.72,  0.10],
+            [ 1.95,  1.40], [-1.95,  1.40], [-2.72,  0.10], [-2.72, -0.84]
+          ];
+          const rimGeo = extrudeYZ(rimYZ, 0.16, 0.04);
+          [-3.85, 0.40, 4.65].forEach((cx) => {
+            [-1.70, 1.70].forEach((dx) => {
+              addPart(armor, rimGeo, M.mat_armor_dark, [cx + dx, 0, 0]);
+            });
+            SIDES.forEach((side) => {
+              // rim bolts on the side wall face
+              [-1.70, 1.70].forEach((dx) => {
+                [-0.62, -0.30, 0.02].forEach((y) => addPart(armor, boltGeoZ, M.mat_frame, [cx + dx + (dx < 0 ? -0.10 : 0.10), y, side * 2.93]));
+              });
+            });
+          });
+
+          /* ---- G13. Sponson stiffener ribs between plates (armor thickness read) ---- */
+          SIDES.forEach((side) => {
+            const sp = group.getObjectByName(`thruster_ag_sponson_${side > 0 ? 'left' : 'right'}`);
+            if (!sp) return;
+            [-5.30, -3.80, 0.0, 3.90, 5.62].forEach((x) => {
+              addPart(sp, extrudeYZ([[0, 0], [0.30, 0], [0.30, -1.20], [0.12, -1.40], [0, -1.40]].map(([z, y]) => [side * (0.44 + z), y]), 0.20, 0.03), M.mat_frame, [x, -0.98, 0]);
+            });
+          });
+
+          return group;
+        }
+      };
+
+      window.BUILDERS = BUILDERS;
+
+      /* =========================================================================
+       * 3. SCENE, RENDERER (WITH 0x0 GUARD), LIGHTING & GROUND GRID
+       * ========================================================================= */
+      const viewport = document.getElementById('viewport');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#181e26');
+      scene.fog = new THREE.FogExp2(0x181e26, 0.0026);
+
+      function getSafeViewportSize() {
+        const rect = viewport.getBoundingClientRect();
+        const w = Math.max(1, Math.floor(rect.width || window.innerWidth || 1280));
+        const h = Math.max(1, Math.floor(rect.height || window.innerHeight || 720));
+        return { w, h };
+      }
+
+      const initSize = getSafeViewportSize();
+      const camera = new THREE.PerspectiveCamera(38, initSize.w / initSize.h, 0.2, 500);
+      // Startup default view: "ゲーム視点" (Game View) -> (0, -15, 70) looking at (0, 0, 0)
+      camera.position.set(0, -15, 70);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(initSize.w, initSize.h, false);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      viewport.appendChild(renderer.domElement);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0, 0);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 8;
+      controls.maxDistance = 160;
+      controls.update();
+
+      // Soft studio reflections so metal / navy armor reads correctly
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environmentIntensity = 0.45;
+      } catch (e) { console.warn('env map skipped', e); }
+
+      // Industrial Hangar / Dusk Lighting (outside aircraft group)
+      scene.add(new THREE.AmbientLight(0xa3b4c6, 0.75));
+      scene.add(new THREE.HemisphereLight(0xdce8f8, 0x4b5563, 1.05));
+
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.35);
+      keyLight.position.set(-22, 30, 28);
+      scene.add(keyLight);
+
+      const fillRimLight = new THREE.DirectionalLight(0x9bdcff, 1.65);
+      fillRimLight.position.set(16, -24, 24);
+      scene.add(fillRimLight);
+
+      // Subtle reference grid on ground (Y = -8)
+      const refGrid = new THREE.GridHelper(64, 32, 0x00dcff, 0x475569);
+      refGrid.position.y = -8.0;
+      refGrid.material.transparent = true;
+      refGrid.material.opacity = 0.26;
+      scene.add(refGrid);
+
+      // Wrapper for subtle anti-gravity hover bobbing so carrierGroup stays at exact (0,0,0) for GLB export
+      const hoverWrapper = new THREE.Group();
+      hoverWrapper.name = 'HoverAnimationWrapper';
+      scene.add(hoverWrapper);
+
+      /* =========================================================================
+       * 4. BUILD L-02 AIRCRAFT & COMPUTE LIVE STATS
+       * ========================================================================= */
+      const carrierGroup = window.BUILDERS.L02();
+      hoverWrapper.add(carrierGroup);
+
+      const armorFrontGroup = carrierGroup.getObjectByName('armor_front');
+      const hatchControllers = carrierGroup.userData.hatchControllers || [];
+
+      const TRI_MAX = 30000;
+      const STAGE1_LIMIT = 30000;
+
+      const spinList = [];
+      const emitMatMap = new Map();
+      const matSet = new Set();
+      let totalTriangles = 0;
+      let totalMeshes = 0;
+
+      carrierGroup.traverse((obj) => {
+        if (obj.userData && obj.userData.spin) spinList.push(obj);
+        if (obj.isMesh) {
+          totalMeshes++;
+          const g = obj.geometry;
+          if (g.index) totalTriangles += Math.round(g.index.count / 3);
+          else if (g.attributes && g.attributes.position) totalTriangles += Math.round(g.attributes.position.count / 3);
+
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => matSet.add(m));
+          else if (obj.material) matSet.add(obj.material);
+
+          if (obj.userData && obj.userData.emit && obj.material && !emitMatMap.has(obj.material)) {
+            emitMatMap.set(obj.material, {
+              mat: obj.material,
+              cfg: obj.userData.emit,
+              baseColor: obj.material.color.clone()
+            });
+          }
+        }
+      });
+
+      carrierGroup.updateMatrixWorld(true);
+      const bbox = new THREE.Box3().setFromObject(carrierGroup);
+      const dimSize = new THREE.Vector3();
+      bbox.getSize(dimSize);
+
+      const pctOfMax = (totalTriangles / TRI_MAX) * 100;
+      const triOk = totalTriangles <= STAGE1_LIMIT;
+      const matOk = matSet.size <= 12;
+
+      document.getElementById('stat-tris').innerHTML =
+        `${totalTriangles.toLocaleString()} / 30,000 (${pctOfMax.toFixed(1)}%) <span class="${triOk ? 'pill-ok' : 'pill-warn'}">${triOk ? '上限内 OK' : '超過'}</span>`;
+      document.getElementById('stat-counts').innerHTML =
+        `${totalMeshes} mesh / ${matSet.size}/12 mat <span class="${matOk ? 'pill-ok' : 'pill-warn'}">${matOk ? 'OK' : '超過'}</span>`;
+      document.getElementById('stat-dims').textContent =
+        `${dimSize.x.toFixed(1)}m × ${dimSize.y.toFixed(1)}m × ${dimSize.z.toFixed(1)}m`;
+
+      /* =========================================================================
+       * 5. CAMERA PRESETS, ARMOR BREAK, HATCH ANIMATION & GLB EXPORT
+       * ========================================================================= */
+      const CAM_PRESETS = {
+        game:      { pos: [0, -15, 70],    target: [0, 0, 0] },
+        side:      { pos: [0, 0, 34],      target: [0, 0, 0] },
+        top:       { pos: [0, 34, 0.01],   target: [0, 0, 0] },
+        bottom:    { pos: [0, -34, 0.01],  target: [0, 0, 0] },
+        front:     { pos: [-30, 0, 0],     target: [0, 0, 0] },
+        frontDiag: { pos: [-22, -6, 24],   target: [0, -0.5, 0] }
+      };
+
+      const camAnim = {
+        active: false,
+        destPos: new THREE.Vector3(0, -15, 70),
+        destTarget: new THREE.Vector3(0, 0, 0)
+      };
+
+      controls.addEventListener('start', () => {
+        camAnim.active = false;
+      });
+
+      function selectCamera(key) {
+        const p = CAM_PRESETS[key];
+        if (!p) return;
+        camAnim.destPos.set(...p.pos);
+        camAnim.destTarget.set(...p.target);
+        camAnim.active = true;
+        document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.cam === key);
+        });
+      }
+
+      document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+        btn.addEventListener('click', () => selectCamera(btn.dataset.cam));
+      });
+
+      // Toast helper
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+      }
+
+      // 1) Front Armor Destruction Toggle
+      let armorDestroyed = false;
+      const btnArmorBreak = document.getElementById('btn-armor-break');
+      const chipArmor = document.getElementById('chip-armor');
+      const txtArmor = document.getElementById('txt-armor');
+
+      btnArmorBreak.addEventListener('click', () => {
+        armorDestroyed = !armorDestroyed;
+        if (armorFrontGroup) armorFrontGroup.visible = !armorDestroyed;
+        btnArmorBreak.classList.toggle('destroyed', armorDestroyed);
+        btnArmorBreak.textContent = armorDestroyed ? '装甲破壊中（コア露出）' : '装甲破壊';
+        chipArmor.classList.toggle('exposed', armorDestroyed);
+        txtArmor.textContent = armorDestroyed
+          ? '前面装甲：破壊・脱落（コア露出中）'
+          : '前面装甲：正常（コア防護中）';
+      });
+
+      // 2) Ventral Hangar Clamshell Hatch Open/Close Toggle (8 doors + 8 drones)
+      let hatchTargetOpen = 0;
+      let hatchCurrentOpen = 0;
+      const btnHatchOpen = document.getElementById('btn-hatch-open');
+      const chipHatch = document.getElementById('chip-hatch');
+      const txtHatch = document.getElementById('txt-hatch');
+
+      btnHatchOpen.addEventListener('click', () => {
+        hatchTargetOpen = hatchTargetOpen > 0.5 ? 0 : 1;
+        const isOpen = hatchTargetOpen > 0.5;
+        btnHatchOpen.classList.toggle('opened', isOpen);
+        btnHatchOpen.textContent = isOpen ? 'ハッチ閉鎖' : 'ハッチ開放';
+        chipHatch.classList.toggle('bay-open', isOpen);
+        txtHatch.textContent = isOpen
+          ? 'ワイド格納ハッチ×4：開放中（ドローン×8降下）'
+          : 'ワイド格納ハッチ×4：閉鎖';
+      });
+
+      // 3) Clean GLB Export (exports ONLY carrierGroup at neutral origin (0,0,0))
+      document.getElementById('btn-glb-export').addEventListener('click', () => {
+        showToast('L02_Stage2_Navy.glb を生成中...');
+        const savedHoverY = hoverWrapper.position.y;
+        hoverWrapper.position.y = 0;
+        emitMatMap.forEach(({ mat, baseColor }) => mat.color.copy(baseColor));
+        carrierGroup.updateMatrixWorld(true);
+
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          carrierGroup,
+          (result) => {
+            hoverWrapper.position.y = savedHoverY;
+            if (result instanceof ArrayBuffer) {
+              const blob = new Blob([result], { type: 'model/gltf-binary' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'L02_Stage2_Navy.glb';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(url), 1500);
+              showToast('L02_Stage2_Navy.glb を書き出しました');
+            } else {
+              showToast('GLB書き出し形式エラーが発生しました');
+            }
+          },
+          (err) => {
+            hoverWrapper.position.y = savedHoverY;
+            console.error('GLB Export Error:', err);
+            showToast('GLB書き出しに失敗しました');
+          },
+          { binary: true, onlyVisible: true }
+        );
+      });
+
+      // Robust Resize Handling (window resize + ResizeObserver)
+      function handleResize() {
+        const { w, h } = getSafeViewportSize();
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+      window.addEventListener('resize', handleResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(handleResize);
+        ro.observe(viewport);
+      }
+
+      /* =========================================================================
+       * 6. ANIMATION LOOP & GUARANTEED STARTUP
+       * ========================================================================= */
+      const clock = new THREE.Clock();
+      let elapsed = 0;
+      let animStarted = false;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        elapsed += dt;
+
+        // Subtle anti-gravity hover bobbing on wrapper (never mutates carrierGroup)
+        hoverWrapper.position.y = Math.sin(elapsed * 1.15) * 0.22;
+
+        // Rotating parts (radar bar & core crystal/cyan ring)
+        for (let i = 0; i < spinList.length; i++) {
+          const obj = spinList[i];
+          const { axis, speed } = obj.userData.spin;
+          obj.rotation[axis] += speed * Math.PI * 2 * dt;
+        }
+
+        // Emissive animations (beacon & flicker)
+        let idx = 0;
+        emitMatMap.forEach(({ mat, cfg, baseColor }) => {
+          let factor = 1.0;
+          if (cfg.type === 'beacon') {
+            const period = cfg.period || 1.6;
+            factor = 0.56 + 0.44 * Math.sin((elapsed / period) * Math.PI * 2);
+          } else if (cfg.type === 'flicker') {
+            factor = 0.78 + 0.22 * Math.sin(elapsed * 32.0 + idx * 1.7) * Math.cos(elapsed * 17.0);
+          }
+          mat.color.copy(baseColor).multiplyScalar(factor);
+          idx++;
+        });
+
+        // Smooth ventral hangar hatch opening (~86 deg outward) & 8-drone rack descent
+        if (Math.abs(hatchCurrentOpen - hatchTargetOpen) > 0.001) {
+          hatchCurrentOpen = THREE.MathUtils.lerp(hatchCurrentOpen, hatchTargetOpen, Math.min(1, dt * 6.0));
+          const swingAngle = hatchCurrentOpen * 1.50;
+          const rackDrop = hatchCurrentOpen * 1.05;
+          for (let i = 0; i < hatchControllers.length; i++) {
+            const hc = hatchControllers[i];
+            hc.leftDoorPivot.rotation.x  = -swingAngle;
+            hc.rightDoorPivot.rotation.x =  swingAngle;
+            hc.rack.position.y = 1.38 - rackDrop;
+          }
+        }
+
+        // Smooth camera preset transition
+        if (camAnim.active) {
+          camera.position.lerp(camAnim.destPos, 0.10);
+          controls.target.lerp(camAnim.destTarget, 0.10);
+          if (
+            camera.position.distanceTo(camAnim.destPos) < 0.08 &&
+            controls.target.distanceTo(camAnim.destTarget) < 0.08
+          ) {
+            camAnim.active = false;
+          }
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      function startApp() {
+        if (animStarted) return;
+        animStarted = true;
+        handleResize();
+        renderer.render(scene, camera);
+        animate();
+      }
+
+      // Guarantee start both if window.load is pending OR has already fired before module loaded
+      window.addEventListener('load', startApp);
+      if (document.readyState === 'complete') {
+        startApp();
+      }
+    } catch (err) {
+      showErrorOverlay(err);
+    }
+  </script>
+</body>
+</html>
