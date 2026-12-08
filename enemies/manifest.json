@@ -36,10 +36,10 @@
       "name": "謎推進・異形主砲艦",
       "category": "L",
       "size": "15〜20m",
-      "status": "planned",
-      "statusLabel": "未制作",
-      "file": null,
-      "note": "発注書あり。未制作。"
+      "status": "done",
+      "statusLabel": "実装済",
+      "file": "models/L-03.html",
+      "note": "Google Drive から同期。"
     },
     {
       "id": "M-01",
