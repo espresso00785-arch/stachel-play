@@ -37560,6 +37560,21 @@ function stepShots(dt) {
           }
         }
       }
+      if (HWS.on && HWS.drones && HWS.drones.length) {
+        let hitD = false;
+        for (let di = HWS.drones.length - 1; di >= 0; di--) {
+          const dr = HWS.drones[di];
+          if (Math.hypot(b[0] - dr.x, b[1] - dr.y) < 1.8) {
+            dr.hp--; hitD = true;
+            const hp = [b[0], b[1], dr.z + 0.5];
+            for (let n = 0; n < 3; n++) spawn(3, hp, [R(5), 1 + R(3), R(4)], 0.16, 0.05, 0.02);
+            if (dr.hp <= 0) { explosion([dr.x, dr.y, dr.z], 0.75); HWS.drones.splice(di, 1); }
+            else { addLight(hp, [1.8, 2.0, 2.4], 2.5); snd('tick', hp, { vol: 0.35 }); }
+            break;
+          }
+        }
+        if (hitD) { shots.splice(i, 1); continue; }
+      }
       if (b[1] < 0.05) { const gp = [b[0], 0.05, b[2]]; spawn(2, gp, [R(1), 0.6 + Math.random(), R(1)], 0.5, 0.15, 0.6); spawn(3, gp, [R(3), 1 + Math.random() * 2, R(3)], 0.15, 0.04, 0.02); shots.splice(i, 1); continue; }
       if (s.life <= 0) shots.splice(i, 1); continue; }
     if (s.k === 2) {
@@ -37829,7 +37844,7 @@ const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI *
 function stgStart() {
   stgBuild(); if (!STG.gpu) return;
   Object.assign(STG, { phase: 'approach', t: 0, off: STG_C.OFF0, s: 0, v: 0, sv: STG_C.SCROLL, flags: {} });
-  HWS.on = false; HWS.v = 0; HWS.out = 0; HWS.en = null; BV.hwTilt = 0; BV.hwYaw = 0; HWS.X0 = STG_C.CORE0 + (STG.loop === 'hw' ? 0 : STG_C.A1.length + STG_C.A2.length - 1) * STAGE_BAKE.CORE_P + 260; if (env === ENVS.hwN) env = ENVS.cityN;
+  HWS.on = false; HWS.v = 0; HWS.out = 0; HWS.en = null; HWS.drones = []; HWS.drWait = 3.5; BV.hwTilt = 0; BV.hwYaw = 0; HWS.X0 = STG_C.CORE0 + (STG.loop === 'hw' ? 0 : STG_C.A1.length + STG_C.A2.length - 1) * STAGE_BAKE.CORE_P + 260; if (env === ENVS.hwN) env = ENVS.cityN;
   const q = stgPathAt(0); STG.yaw = Math.atan2(q.d[0], q.d[2]); STG.x = q.p[0];
   root.p = [q.p[0] - STG.off, q.p[1], q.p[2]]; root.yaw = STG.yaw; root.pitch = 0; BV.yawK = 0;
   mode = 'crouch'; play('Crouch_Hold', 0.01); fade = 1; prev = null; emK = emTarget = 0;   // lurking on the rooftop with every system powered down
@@ -38005,6 +38020,17 @@ function hwEnemyInit() {
     const hvy = mzs.filter(m => /railgun|cannon|launcher|drop|main/i.test(m.name));
     HWS.enGpu[id] = { nodes, bb: a.bb, gat: gat.length ? gat : mzs, aa, msl, hvy: hvy.length ? hvy : mzs };
   }
+  // procedural small air-combat drone mesh (2.6m long, facing -X)
+  const mkBox = (x0, y0, z0, x1, y1, z1, m) => {
+    const F = [[[-1,0,0],[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],[[1,0,0],[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],[[0,1,0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],[[0,-1,0],[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],[[0,0,1],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[[0,0,-1],[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]];
+    const P = [], N = [], C = [], U = [], I = [];
+    for (const [n, a, b, c, d] of F) { const k = P.length / 3; for (const q of [a, b, c, d]) { P.push(...q); N.push(...n); C.push(0, 0, 1); U.push(0, 0); } I.push(k, k+1, k+2, k, k+2, k+3); }
+    return hwUp({ P: new Float32Array(P), N: new Float32Array(N), C: new Float32Array(C), U: new Float32Array(U), I: new Uint32Array(I) }, m);
+  };
+  const dmBody = { col: [0.16, 0.21, 0.30], rough: 0.55, metal: 0.45, em: [0, 0, 0], opac: 1, map: null, emMap: null, vc: 0 };
+  const dmWing = { col: [0.10, 0.13, 0.18], rough: 0.65, metal: 0.5, em: [0, 0, 0], opac: 1, map: null, emMap: null, vc: 0 };
+  const dmEye  = { col: [0.2, 0.1, 0.05], rough: 0.4, metal: 0, em: [3.2, 1.3, 0.25], opac: 1, map: null, emMap: null, vc: 0 };
+  HWS.droneGpu = [mkBox(-1.3, -0.35, -0.45, 1.3, 0.42, 0.45, dmBody), mkBox(-0.4, -0.1, -1.5, 0.9, 0.12, 1.5, dmWing), mkBox(-1.36, -0.12, -0.26, -1.2, 0.18, 0.26, dmEye)];
 }
 const _rX = a => { const c = Math.cos(a), s = Math.sin(a); return [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]; };
 const _rY = a => { const c = Math.cos(a), s = Math.sin(a); return [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]; };
@@ -38133,74 +38159,75 @@ function hwEnemyStep(s, dt) {
     const dx = tp[0] - ec.x, dy = tp[1] - ec.y, dz = tp[2] - ec.z, distX = Math.max(4, -dx);
 
     if (ec.id === 'L01') {
-      const inUpper = dy > 1.8;
-      const inLower = dy < -1.8;
-      const inDeadZone = !inUpper && !inLower;
+      const inUpper = dy > 1.2;
+      const inDeadZone = Math.abs(dy) <= 2.6;
 
-      // 1) Dorsal AA turret (above L-01): 2-axis hinge + 2 small rounds/1s + 1s pause x3 sets -> 6s cooldown, 10 m/s
+      // 1) Dorsal AA turret (jab anti-air): 2 small rounds (0.05s, 0.21s) per 1.0s x 3 sets = 3.0s -> 4.5s cooldown (7.5s cycle), 24 m/s
       const wantAaYaw = inUpper ? Math.max(-0.55, Math.min(0.55, Math.atan2(dz, distX))) : 0;
-      const wantAaPitch = inUpper ? -Math.max(0.10, Math.min(1.15, Math.atan2(dy, distX))) : -0.12;
-      ec.aaYaw += (wantAaYaw - ec.aaYaw) * Math.min(1, dt * 4.5);
-      ec.aaPitch += (wantAaPitch - ec.aaPitch) * Math.min(1, dt * 4.5);
+      const wantAaPitch = inUpper ? -Math.max(0.10, Math.min(1.15, Math.atan2(dy, distX))) : -0.14;
+      ec.aaYaw += (wantAaYaw - ec.aaYaw) * Math.min(1, dt * 5.0);
+      ec.aaPitch += (wantAaPitch - ec.aaPitch) * Math.min(1, dt * 5.0);
 
       if (inUpper && gpu.aa.length) {
         const prevC = ec.aaCycleT;
-        ec.aaCycleT = (ec.aaCycleT + dt) % 12.0;   // 3 sets * 2s = 6s active, 6s cooldown
-        if (ec.aaCycleT < 6.0) {
-          const pSet = prevC % 2.0, cSet = ec.aaCycleT % 2.0;
+        ec.aaCycleT = (ec.aaCycleT + dt) % 7.5;   // 3 sets * 1.0s = 3.0s active, 4.5s cooldown
+        if (ec.aaCycleT < 3.0) {
+          const pSet = prevC % 1.0, cSet = ec.aaCycleT % 1.0;
           const fireAA = bIdx => {
             const W = hwEnPose(ec, gpu);
             const mz = gpu.aa[bIdx % gpu.aa.length];
             const { pos, dir } = hwEnMzWorld(W, mz);
-            shots.push({ k: 5, p: pos, v: dir.map(v => v * 10), life: 8.5, age: 0 });
-            spawn(0, pos, [R(0.3), R(0.3), R(0.3)], 0.05, 0.2, 0.35);
-            snd('gshot', pos, { vol: 0.25 });
+            shots.push({ k: 5, p: pos, v: dir.map(v => v * 24), life: 4.5, age: 0 });
+            spawn(0, pos, [R(0.3), R(0.3), R(0.3)], 0.05, 0.22, 0.38);
+            snd('gshot', pos, { vol: 0.24 });
           };
-          if (pSet < 0.08 && cSet >= 0.08) fireAA(0);
-          if (pSet < 0.38 && cSet >= 0.38) fireAA(1);
+          if (pSet < 0.05 && cSet >= 0.05) fireAA(0);
+          if (pSet < 0.21 && cSet >= 0.21) fireAA(1);
         }
-      } else if (ec.aaCycleT >= 6.0) {
-        ec.aaCycleT = (ec.aaCycleT + dt) % 12.0;   // let cooldown tick down naturally
+      } else if (ec.aaCycleT >= 3.0) {
+        ec.aaCycleT = (ec.aaCycleT + dt) % 7.5;
       }
 
-      // 2) Under-nose Gatling (below L-01): 2-axis hinge + 30 deg sweep strafing, 15 m/s
-      if (inLower && gpu.gat.length) {
+      // 2) Under-nose Gatling (thick periodic sweeping barrage): 2.4s burst / 2.2s pause, +/-20 deg (40 deg) sweep, 28 m/s, 15 rps
+      const gCycle = ec.t % 4.6, gFiring = gCycle < 2.4;
+      if (gFiring && gpu.gat.length) {
         ec.gatSweepT += dt;
-        const basePitch = Math.max(0.14, Math.min(1.15, Math.atan2(-dy, distX)));
-        const sweep = Math.sin(ec.gatSweepT * 2.1) * (15 * Math.PI / 180);   // +/-15 deg = 30 deg sweep
-        const wantGatPitch = Math.max(0.08, Math.min(1.25, basePitch + sweep));
-        const wantGatYaw = Math.max(-0.45, Math.min(0.45, Math.atan2(dz, distX) + Math.cos(ec.gatSweepT * 1.3) * 0.08));
-        ec.gatYaw += (wantGatYaw - ec.gatYaw) * Math.min(1, dt * 5.0);
-        ec.gatPitch += (wantGatPitch - ec.gatPitch) * Math.min(1, dt * 5.5);
-        ec.gatSpin += 22.0 * dt;
+        const basePitch = dy < 3.0 ? Math.max(0.08, Math.min(1.05, Math.atan2(Math.max(1.5, -dy + 1.5), distX))) : 0.32;
+        const sweep = Math.sin(ec.gatSweepT * 2.5) * (20 * Math.PI / 180);   // +/-20 deg = 40 deg sweep
+        const wantGatPitch = Math.max(0.04, Math.min(1.22, basePitch + sweep));
+        const wantGatYaw = Math.max(-0.4, Math.min(0.4, Math.atan2(dz, distX) + Math.cos(ec.gatSweepT * 1.4) * 0.06));
+        ec.gatYaw += (wantGatYaw - ec.gatYaw) * Math.min(1, dt * 5.5);
+        ec.gatPitch += (wantGatPitch - ec.gatPitch) * Math.min(1, dt * 6.0);
+        ec.gatSpin += 26.0 * dt;
         ec.fAcc += dt;
-        while (ec.fAcc >= 0.11) {
-          ec.fAcc -= 0.11;
+        while (ec.fAcc >= 0.065) {
+          ec.fAcc -= 0.065;
           const W = hwEnPose(ec, gpu);
           const { pos, dir } = hwEnMzWorld(W, gpu.gat[0]);
-          shots.push({ k: 0, p: pos, v: dir.map(v => v * 15), life: 6.5, age: 0 });
-          spawn(0, pos, [R(0.4), R(0.4), R(0.4)], 0.05, 0.3, 0.55);
-          snd('gshot', pos, { vol: 0.32 });
+          const spDir = MT.nrm([dir[0], dir[1] + R(0.03), dir[2]]);
+          shots.push({ k: 0, p: pos, v: spDir.map(v => v * 28), life: 3.8, age: 0 });
+          spawn(0, pos, [R(0.4), R(0.4), R(0.4)], 0.05, 0.32, 0.58);
+          snd('gshot', pos, { vol: 0.28 });
         }
       } else {
         ec.gatYaw += (0 - ec.gatYaw) * Math.min(1, dt * 3.0);
-        ec.gatPitch += (0.12 - ec.gatPitch) * Math.min(1, dt * 3.0);
+        ec.gatPitch += (0.14 - ec.gatPitch) * Math.min(1, dt * 3.0);
         ec.fAcc = 0;
       }
 
-      // 3) Frontal dead-zone cover: occasional missile pods
-      ec.mslAcc -= dt;
+      // 3) Frontal dead-zone autonomous counter-salvo: 4 missiles, long 9.0s cooldown (rewarding players who bait & dodge it)
+      ec.mslAcc = Math.max(0, ec.mslAcc - dt);
       if (inDeadZone && ec.mslAcc <= 0 && gpu.msl.length) {
-        ec.mslAcc = 3.8;
+        ec.mslAcc = 9.0;
         const W = hwEnPose(ec, gpu);
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < 4; k++) {
           const mz = gpu.msl[(ec.mIdx++) % gpu.msl.length];
           const { pos } = hwEnMzWorld(W, mz);
-          const T = [tp[0] + R(2.5), tp[1] + R(2.5), 0];
-          shots.push({ k: 2, p: pos, v: [-10 - k * 4, 8 + k * 4, R(3)], life: 5.5, age: 0, T, dir: null, dist: 0 });
+          const T = [tp[0] + R(3.2), tp[1] + R(3.0), 0];
+          shots.push({ k: 2, p: pos, v: [-10 - k * 3.5, 9 + (k % 2) * 5, R(3)], life: 5.5, age: 0, T, dir: null, dist: 0 });
           for (let j = 0; j < 3; j++) spawn(1, pos, [R(1), R(1), R(1)], 1.0, 0.25, 0.9);
         }
-        snd('missile', [ec.x, ec.y, ec.z], { vol: 0.6 });
+        snd('missile', [ec.x, ec.y, ec.z], { vol: 0.65 });
       }
     } else {
       // L02 & L03 weapons
@@ -38248,6 +38275,33 @@ function hwEnemyStep(s, dt) {
     if (ec.x < -115) { HWS.en.cur = null; HWS.en.wait = 4.5; return; }
   }
   ec.rotorTilt += (wantTilt - ec.rotorTilt) * Math.min(1, dt * 5.0);
+  hwDroneStep(s, dt);
+}
+function hwDroneStep(s, dt) {
+  if (s < 1450) return;
+  if (!HWS.drones) HWS.drones = [];
+  HWS.drWait = (HWS.drWait ?? 3.5) - dt;
+  if (HWS.drWait <= 0 && HWS.drones.length < 5) {
+    HWS.drWait = 7.5;
+    const baseY = 6 + Math.random() * 14;
+    for (let k = 0; k < 3; k++) {
+      HWS.drones.push({ x: 30 + k * 7, y: Math.max(3, Math.min(23, baseY + (k - 1) * 3.2)), y0: Math.max(3, Math.min(23, baseY + (k - 1) * 3.2)), z: -0.5 + (k - 1) * 0.6, t: -k * 0.35, hp: 3, shotN: 0 });
+    }
+  }
+  const tp = BV.on ? [BV.ply[0], BV.ply[1], 0] : [-28, 12, 0];
+  for (let i = HWS.drones.length - 1; i >= 0; i--) {
+    const dr = HWS.drones[i]; dr.t += dt;
+    dr.x -= 13.5 * dt;
+    dr.y = Math.max(2.2, Math.min(24.0, dr.y0 + Math.sin(dr.t * 2.4 + i) * 2.2));
+    if ((dr.shotN === 0 && dr.t > 1.2) || (dr.shotN === 1 && dr.t > 2.9)) {
+      dr.shotN++;
+      const mp = [dr.x - 1.4, dr.y, 0], dir = MT.nrm(MT.sub([tp[0], tp[1], 0], mp));
+      shots.push({ k: 5, p: mp, v: dir.map(v => v * 24), life: 4.5, age: 0 });
+      spawn(0, mp, [R(0.3), R(0.3), R(0.3)], 0.05, 0.2, 0.35);
+      snd('gshot', mp, { vol: 0.2 });
+    }
+    if (dr.x < -55) HWS.drones.splice(i, 1);
+  }
 }
 function hwFrame(p) { const c = Math.cos(p.vth), s = Math.sin(p.vth);
   return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, -(c * p.x + s * p.z), -p.h, s * p.x - c * p.z, 1]; }
@@ -38320,6 +38374,9 @@ function hwDraw(P, setM) {
         for (const g of nd.parts) if (g.m && (g.m.opac < 0.999) === alpha) one(g);
         if (fl || cfl) gl.uniform3fv(u.uEm, [0, 0, 0]);
       }
+    }
+    if (!alpha && HWS.drones && HWS.droneGpu) {
+      for (const dr of HWS.drones) { setM(_tM(dr.x, dr.y, dr.z)); for (const g of HWS.droneGpu) one(g); }
     } };
   pass(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); pass(true); gl.depthMask(true); gl.disable(gl.BLEND);
   gl.uniform1f(u.uSh2On, 0);
