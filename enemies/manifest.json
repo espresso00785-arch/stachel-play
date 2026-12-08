@@ -2,6 +2,16 @@
   "title": "STACHEL 敵空戦部隊・兵器カタログ",
   "units": [
     {
+      "id": "L-01",
+      "name": "重装甲ホバー砲艦",
+      "category": "L",
+      "size": "15〜20m",
+      "status": "done",
+      "statusLabel": "実装済",
+      "file": "models/L-01.html",
+      "note": "発注書＋UNIT KIT準拠の新版。艦橋コア共通部品・前後分断・装甲破壊・各種視点対応。"
+    },
+    {
       "id": "L-02",
       "name": "反重力ドローン母艦",
       "category": "L",
@@ -12,14 +22,14 @@
       "note": "ネイビー配色・側面ディテール版。艦橋コア共通化・前後分断・UNIT KIT移行前。"
     },
     {
-      "id": "L-01",
+      "id": "L-01-OLD",
       "name": "重装甲ホバー砲艦（旧版）",
       "category": "L",
       "size": "15〜20m",
       "status": "legacy",
       "statusLabel": "旧版",
       "file": "models/L-01_legacy.html",
-      "note": "旧L-01。発注書＋UNIT KITで作り直し予定。"
+      "note": "比較用に残した旧L-01。"
     },
     {
       "id": "L-03",
