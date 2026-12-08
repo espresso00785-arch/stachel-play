@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>STACHEL — L-01 弾幕・戦闘シミュレーター</title>
+  <title>STACHEL — 3D実モデル戦闘シミュレーター</title>
   <style>
     :root {
       --bg: #070b12;
-      --panel: rgba(12, 18, 28, 0.88);
+      --panel: rgba(11, 16, 26, 0.92);
       --border: rgba(148, 163, 184, 0.25);
       --text: #e2e8f0;
       --muted: #94a3b8;
@@ -26,269 +26,555 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
       touch-action: none;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+    #gl, #ov { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #ov { pointer-events: none; }
 
     /* Top HUD */
     #hud {
       position: fixed; top: 0; left: 0; right: 0; z-index: 20;
-      padding: calc(6px + var(--sat)) calc(8px + var(--sar)) 6px calc(8px + var(--sal));
-      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+      padding: calc(5px + var(--sat)) calc(8px + var(--sar)) 5px calc(8px + var(--sal));
+      display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none;
       pointer-events: none;
     }
-    .chip {
-      pointer-events: auto;
-      background: rgba(12, 18, 28, 0.72); border: 1px solid var(--border);
-      backdrop-filter: blur(6px); border-radius: 9px;
-      padding: 6px 10px; font-size: 12px; font-weight: 600;
-      display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    #hud::-webkit-scrollbar { display: none; }
+    .chip, .btn, .sel {
+      pointer-events: auto; flex-shrink: 0;
+      min-height: 40px; border-radius: 9px;
+      border: 1px solid var(--border); background: rgba(12, 18, 28, 0.80);
+      color: var(--text); font-size: 12px; font-weight: 700;
+      backdrop-filter: blur(6px);
     }
+    .chip { padding: 0 10px; display: inline-flex; align-items: center; gap: 8px; }
     .chip b { color: var(--acc); font-family: ui-monospace, monospace; }
     .chip .hit { color: var(--red); }
     .btn {
-      pointer-events: auto;
-      min-height: 40px; padding: 0 11px; border-radius: 9px;
-      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.78);
-      color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      text-decoration: none; white-space: nowrap; backdrop-filter: blur(6px);
+      padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      text-decoration: none; white-space: nowrap;
     }
-    .btn:active { background: rgba(51, 65, 85, 0.9); }
-    .btn.on { border-color: rgba(234, 179, 8, 0.7); background: rgba(234, 179, 8, 0.2); color: #fde047; }
-    .spacer { flex: 1; }
+    .btn:active { background: rgba(51, 65, 85, 0.95); }
+    .btn.on { border-color: rgba(234, 179, 8, 0.75); background: rgba(234, 179, 8, 0.22); color: #fde047; }
+    .btn.cyan { border-color: rgba(56, 189, 248, 0.7); background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .sel { padding: 0 8px; cursor: pointer; }
+    .spacer { flex: 1; min-width: 4px; }
 
-    /* Mobile controls */
+    /* Bottom touch controls */
     #fireBtn {
-      position: fixed; right: calc(16px + var(--sar)); bottom: calc(16px + var(--sab)); z-index: 20;
-      width: 78px; height: 78px; border-radius: 50%;
-      border: 2px solid rgba(56, 189, 248, 0.65);
-      background: rgba(14, 116, 144, 0.28); color: #bae6fd;
-      font-size: 13px; font-weight: 800; letter-spacing: 0.04em;
-      display: flex; align-items: center; justify-content: center; flex-direction: column;
-      backdrop-filter: blur(4px); cursor: pointer;
+      position: fixed; right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); z-index: 20;
+      width: 74px; height: 74px; border-radius: 50%;
+      border: 2px solid rgba(56, 189, 248, 0.65); background: rgba(14, 116, 144, 0.28);
+      color: #bae6fd; font-size: 13px; font-weight: 800; cursor: pointer;
     }
-    #fireBtn.on {
-      border-color: #38bdf8; background: rgba(56, 189, 248, 0.42); color: #fff;
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
-    }
+    #fireBtn.on { border-color: #38bdf8; background: rgba(56, 189, 248, 0.45); color: #fff; box-shadow: 0 0 18px rgba(56, 189, 248, 0.5); }
     #autoBtn {
-      position: fixed; right: calc(104px + var(--sar)); bottom: calc(22px + var(--sab)); z-index: 20;
+      position: fixed; right: calc(98px + var(--sar)); bottom: calc(20px + var(--sab)); z-index: 20;
       min-height: 44px; padding: 0 12px; border-radius: 999px;
-      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border); background: rgba(12, 18, 28, 0.78);
       color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
     }
     #autoBtn.on { border-color: rgba(56, 189, 248, 0.7); background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
-    #padHint {
-      position: fixed; left: calc(16px + var(--sal)); bottom: calc(16px + var(--sab)); z-index: 15;
-      font-size: 11px; color: rgba(148, 163, 184, 0.65); pointer-events: none;
+    #hint {
+      position: fixed; left: calc(14px + var(--sal)); bottom: calc(14px + var(--sab)); z-index: 15;
+      font-size: 11px; color: rgba(148, 163, 184, 0.72); pointer-events: none;
     }
+    #placeBanner {
+      position: fixed; top: calc(54px + var(--sat)); left: 50%; transform: translateX(-50%); z-index: 22;
+      display: none; padding: 6px 14px; border-radius: 999px;
+      background: rgba(234, 179, 8, 0.25); border: 1px solid var(--acc); color: #fde047;
+      font-size: 12px; font-weight: 700; pointer-events: none;
+    }
+    #placeBanner.show { display: block; }
 
     /* Tuning drawer */
     #drawer {
       position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
-      width: min(350px, 90vw); background: rgba(10, 15, 24, 0.96);
+      width: min(390px, 94vw); background: rgba(9, 14, 23, 0.96);
       border-left: 1px solid var(--border);
-      padding: calc(12px + var(--sat)) calc(14px + var(--sar)) calc(16px + var(--sab)) 14px;
-      display: flex; flex-direction: column; gap: 10px;
+      padding: calc(10px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab)) 12px;
+      display: flex; flex-direction: column; gap: 8px;
       transform: translateX(104%); transition: transform 0.2s ease;
     }
     #drawer.open { transform: translateX(0); }
-    .dr-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-    .dr-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; -webkit-overflow-scrolling: touch; }
-    .sec { font-size: 11px; font-weight: 800; color: var(--acc); letter-spacing: 0.06em; margin-top: 4px; border-bottom: 1px solid rgba(234,179,8,0.22); padding-bottom: 3px; }
-    .row { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-    .row-top { display: flex; justify-content: space-between; color: #cbd5e1; }
+    .dr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tabs { display: flex; gap: 4px; }
+    .tab {
+      flex: 1; min-height: 36px; border-radius: 8px;
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.6);
+      color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tab.on { border-color: var(--acc); background: rgba(234, 179, 8, 0.2); color: #fde047; }
+    .dr-body {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+      padding-right: 4px; -webkit-overflow-scrolling: touch;
+    }
+    .card {
+      background: rgba(20, 29, 44, 0.72); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .card-hd { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--acc); }
+    .card-hd label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+    .row { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+    .row-top { display: flex; justify-content: space-between; align-items: center; color: #cbd5e1; }
     .row-top b { color: #fde047; font-family: ui-monospace, monospace; }
-    input[type="range"] { width: 100%; accent-color: var(--acc); height: 22px; }
-    .dr-foot { display: flex; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+    input[type="range"] { width: 100%; accent-color: var(--acc); height: 22px; margin: 0; }
+    select.mini {
+      width: 100%; min-height: 32px; border-radius: 7px; padding: 0 8px;
+      background: #0f172a; border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 600;
+    }
+    .dr-foot { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
     .dr-foot .btn { flex: 1; }
-    @media (max-width: 720px) { .hide-sm { display: none !important; } }
+
+    /* Export modal */
+    #modal {
+      position: fixed; inset: 0; z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 16px;
+      background: rgba(2, 6, 14, 0.78); backdrop-filter: blur(4px);
+    }
+    #modal.open { display: flex; }
+    .m-box {
+      width: min(560px, 95vw); max-height: 85vh; background: #0d1422;
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    #jsonOut {
+      width: 100%; height: 48vh; border-radius: 8px; padding: 10px;
+      background: #050811; border: 1px solid var(--border); color: #7dd3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+      user-select: text; -webkit-user-select: text;
+    }
+    .active-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 8px; background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border); font-size: 11px;
+    }
   </style>
 </head>
 <body>
-  <canvas id="cv"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
 
   <div id="hud">
     <div class="chip">
       <span>被弾 <b id="stHit" class="hit">0</b></span>
-      <span>雑魚撃破 <b id="stKill">0</b></span>
-      <span class="hide-sm">弾数 <b id="stBul">0</b></span>
+      <span>撃破 <b id="stKill">0</b></span>
+      <span>弾 <b id="stBul">0</b></span>
       <span id="stFps" style="color:#94a3b8">60fps</span>
     </div>
-    <div class="spacer"></div>
+    <select id="spawnSel" class="sel" aria-label="配置する敵を選択">
+      <option value="L01">L-01 ホバー砲艦</option>
+      <option value="L02">L-02 ドローン母艦</option>
+      <option value="L03">L-03 異形主砲艦</option>
+      <option value="DRONE">小型雑魚 (3体)</option>
+    </select>
+    <button id="btnAdd" class="btn cyan" type="button">＋ 配置</button>
+    <button id="btnTapPlace" class="btn" type="button">🎯 タップ配置</button>
+    <button id="btnClear" class="btn" type="button">🗑 全消去</button>
     <button id="btnReset" class="btn" type="button">↻ リセット</button>
-    <button id="btnNoArm" class="btn hide-sm" type="button">⚡ 艦橋露出</button>
+    <div class="spacer"></div>
     <button id="btnArc" class="btn on" type="button">👁 射角</button>
-    <button id="btnTune" class="btn" type="button">⚙ 調整</button>
-    <a class="btn hide-sm" href="../STACHEL_game.html">🎮 本番</a>
+    <button id="btnTune" class="btn on" type="button">⚙ 挙動設定</button>
+    <a class="btn" href="../STACHEL_game.html">🎮 本番</a>
   </div>
 
-  <div id="padHint">左画面ドラッグ / WASD: 移動 ・ 画面右ボタン / Space: 射撃</div>
+  <div id="placeBanner">🎯 画面の好きな位置をタップして敵を配置（もう一度ボタンで解除）</div>
+  <div id="hint">左ドラッグ / WASD: 移動 ・ 右ボタン / Space: 射撃</div>
   <button id="autoBtn" class="on" type="button">AUTO射撃: ON</button>
   <button id="fireBtn" type="button">FIRE</button>
 
   <aside id="drawer">
     <div class="dr-head">
-      <strong style="font-size:14px">⚙ L-01 戦闘パラメータ調整</strong>
+      <strong style="font-size:13px">⚙ 敵別 攻撃挙動・配置設定</strong>
       <button id="btnClose" class="btn" type="button">✕</button>
     </div>
-    <div class="dr-body" id="sliders"></div>
+    <div class="tabs" id="profTabs">
+      <button class="tab on" data-k="L01" type="button">L-01</button>
+      <button class="tab" data-k="L02" type="button">L-02</button>
+      <button class="tab" data-k="L03" type="button">L-03</button>
+      <button class="tab" data-k="DRONE" type="button">雑魚</button>
+    </div>
+    <div class="dr-body" id="drBody"></div>
     <div class="dr-foot">
-      <button id="btnCopy" class="btn on" type="button">📋 設定コピー</button>
-      <button id="btnDef" class="btn" type="button">初期値</button>
+      <button id="btnExport" class="btn on" type="button">📋 JSON出力</button>
+      <button id="btnDef" class="btn" type="button">初期値に戻す</button>
     </div>
   </aside>
 
+  <div id="modal">
+    <div class="m-box">
+      <div class="dr-head">
+        <strong style="font-size:14px">📋 規定値変更用 JSON（このままチャットへ貼り付け）</strong>
+        <button id="mClose" class="btn" type="button">✕</button>
+      </div>
+      <textarea id="jsonOut" readonly></textarea>
+      <div style="display:flex;gap:8px">
+        <button id="mCopy" class="btn on" style="flex:1" type="button">クリップボードにコピー</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./enemy_assets.js"></script>
   <script>
-    // Arena matches STACHEL battle coordinates: X in [-40, +14], Y in [0, 26.5]
-    const W_MIN = -40, W_MAX = 14, H_MIN = 0, H_MAX = 26.5;
-    const DEF = {
-      gatSpd: 28, gatInt: 0.065, gatSweep: 40, gatBurst: 2.4, gatPause: 2.2,
-      aaSpd: 24, aaSetInt: 1.0, aaCD: 4.5,
-      mslCnt: 4, mslCD: 9.0, mslSpd: 34,
-      droneOn: 1, droneInt: 7.5, droneCnt: 3, droneSpd: 24,
-      armSec: 5.0, coreSec: 1.0
+    const D2R = Math.PI / 180;
+    const R = a => (Math.random() - 0.5) * 2 * a;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // ---- Default per-enemy attack behavior profiles (exported as JSON to update game defaults!) ----
+    const DEF_PROFILES = {
+      L01: {
+        name: 'L-01 重装甲ホバー砲艦',
+        armSec: 5.0, coreSec: 1.0, staySec: 30,
+        weapons: {
+          gatling: {
+            label: 'ガトリング（主弾幕）', enabled: true, aimMode: 'sweep',
+            rps: 15.0, speed: 28, turnRate: 90, arcMin: 5, arcMax: 55,
+            spread: 2.0, burst: 2.4, pause: 2.2
+          },
+          aa: {
+            label: '上方機関砲（対空ジャブ）', enabled: true, aimMode: 'aim',
+            rps: 6.0, speed: 24, turnRate: 140, arcMin: -65, arcMax: -6,
+            spread: 1.0, burst: 0.35, pause: 0.75, sets: 3, cooldown: 4.5
+          },
+          missile: {
+            label: 'ミサイルポッド（正面死角反撃）', enabled: true, aimMode: 'deadzone',
+            count: 4, speed: 34, deadZoneH: 2.6, spread: 4.0, cooldown: 9.0
+          }
+        }
+      },
+      L02: {
+        name: 'L-02 反重力ドローン母艦',
+        armSec: 5.0, coreSec: 1.0, staySec: 30,
+        weapons: {
+          mg: {
+            label: '側面機銃', enabled: true, aimMode: 'aim',
+            rps: 9.0, speed: 32, turnRate: 120, arcMin: -45, arcMax: 45,
+            spread: 3.0, burst: 1.6, pause: 1.4
+          },
+          missile: {
+            label: '背部ランチャー / 投下ミサイル', enabled: true, aimMode: 'aim',
+            count: 3, speed: 32, deadZoneH: 15.0, spread: 5.0, cooldown: 5.5
+          }
+        }
+      },
+      L03: {
+        name: 'L-03 謎推進・異形主砲艦',
+        armSec: 5.0, coreSec: 1.0, staySec: 30,
+        weapons: {
+          turret: {
+            label: '上下連装砲塔', enabled: true, aimMode: 'sweep',
+            rps: 8.0, speed: 28, turnRate: 100, arcMin: -50, arcMax: 50,
+            spread: 2.0, burst: 1.8, pause: 1.6
+          },
+          railgun: {
+            label: '主砲レールガン', enabled: true, aimMode: 'aim',
+            rps: 1.0, speed: 65, turnRate: 60, arcMin: -25, arcMax: 25,
+            spread: 0.5, burst: 0.1, pause: 5.0
+          }
+        }
+      },
+      DRONE: {
+        name: '小型雑魚ドローン編隊',
+        autoSpawn: true, spawnInterval: 7.5, squadCount: 3, hp: 3, moveSpeed: 13.5,
+        weapons: {
+          gun: {
+            label: '自機狙い小弾', enabled: true, aimMode: 'aim',
+            rps: 0.7, speed: 24, spread: 1.5, maxShots: 2
+          }
+        }
+      }
     };
-    const CFG = Object.assign({}, DEF);
 
-    const SPEC = [
-      { sec: 'ガトリング（主弾幕・掃射）' },
-      { k: 'gatSpd',   label: '弾速',       min: 10, max: 50, step: 1,     u: ' m/s' },
-      { k: 'gatInt',   label: '発射間隔',   min: 0.04, max: 0.18, step: 0.005, u: ' s' },
-      { k: 'gatSweep', label: 'スイープ幅', min: 10, max: 60, step: 2,     u: '°' },
-      { k: 'gatBurst', label: '掃射時間',   min: 0.8, max: 5.0, step: 0.2, u: ' s' },
-      { k: 'gatPause', label: '休止時間',   min: 0.5, max: 5.0, step: 0.2, u: ' s' },
-      { sec: '機関砲（上方ジャブ対空）' },
-      { k: 'aaSpd',    label: '弾速',       min: 10, max: 40, step: 1,     u: ' m/s' },
-      { k: 'aaSetInt', label: 'セット間隔', min: 0.6, max: 2.0, step: 0.1, u: ' s' },
-      { k: 'aaCD',     label: 'クールダウン', min: 2.0, max: 10.0, step: 0.5, u: ' s' },
-      { sec: 'ミサイル（正面死角カウンター）' },
-      { k: 'mslCnt',   label: '斉射本数',   min: 1, max: 6, step: 1,       u: ' 発' },
-      { k: 'mslCD',    label: 'クールダウン', min: 3.0, max: 16.0, step: 0.5, u: ' s' },
-      { k: 'mslSpd',   label: '巡航速度',   min: 18, max: 55, step: 1,     u: ' m/s' },
-      { sec: '小型雑魚ドローン編隊' },
-      { k: 'droneOn',  label: '雑魚出現 (0=OFF/1=ON)', min: 0, max: 1, step: 1, u: '' },
-      { k: 'droneInt', label: '湧き間隔',   min: 3.0, max: 15.0, step: 0.5, u: ' s' },
-      { k: 'droneCnt', label: '編隊数',     min: 1, max: 6, step: 1,       u: ' 体' },
-      { k: 'droneSpd', label: '自機狙い弾速', min: 12, max: 40, step: 1,   u: ' m/s' },
-      { sec: 'L-01 耐久（14発/秒 フルオート基準）' },
-      { k: 'armSec',   label: 'アーマー耐久', min: 1.0, max: 10.0, step: 0.5, u: ' 秒' },
-      { k: 'coreSec',  label: '艦橋耐久',   min: 0.5, max: 4.0, step: 0.5, u: ' 秒' }
-    ];
+    const LS_KEY = 'stachel_sim_profiles_v1';
+    function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
+    let PROFILES = deepCopy(DEF_PROFILES);
+    try {
+      const saved = localStorage.getItem(LS_KEY);
+      if (saved) {
+        const p = JSON.parse(saved);
+        for (const k of Object.keys(DEF_PROFILES)) if (p[k]) PROFILES[k] = Object.assign(deepCopy(DEF_PROFILES[k]), p[k]);
+      }
+    } catch (e) {}
+    const saveProfiles = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(PROFILES)); } catch (e) {} };
 
-    const slBox = document.getElementById('sliders');
-    const uiMap = {};
-    for (const s of SPEC) {
-      if (s.sec) { const d = document.createElement('div'); d.className = 'sec'; d.textContent = s.sec; slBox.appendChild(d); continue; }
-      const row = document.createElement('div'); row.className = 'row';
-      const val = document.createElement('b');
-      const top = document.createElement('div'); top.className = 'row-top'; top.innerHTML = `<span>${s.label}</span>`; top.appendChild(val);
-      const inp = document.createElement('input'); inp.type = 'range'; inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = CFG[s.k];
-      const sync = () => { val.textContent = (s.step < 0.05 ? CFG[s.k].toFixed(3) : s.step < 1 ? CFG[s.k].toFixed(1) : CFG[s.k]) + s.u; inp.value = CFG[s.k]; };
-      inp.addEventListener('input', () => { CFG[s.k] = +inp.value; sync(); });
-      row.append(top, inp); slBox.appendChild(row); uiMap[s.k] = sync; sync();
+    // ---- Matrix helpers (column-major 4x4) ----
+    const mul = (a, b) => {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+        o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      return o;
+    };
+    const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+    const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+    const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+    const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const rX = a => { const c = Math.cos(a), s = Math.sin(a); return [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]; };
+    const rY = a => { const c = Math.cos(a), s = Math.sin(a); return [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]; };
+    const rZ = a => { const c = Math.cos(a), s = Math.sin(a); return [c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]; };
+    const tM = (x, y, z) => [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1];
+    const persp = (fy, a, n, f) => { const t = 1 / Math.tan(fy / 2), nf = 1 / (n - f); return [t/a,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]; };
+    const lookAt = (e, t, u) => {
+      const z = nrm(sub(e, t)), x = nrm(cross(u, z)), y = cross(z, x);
+      return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,e),-dot(y,e),-dot(z,e),1];
+    };
+
+    // ---- WebGL2 Setup ----
+    const glCv = document.getElementById('gl'), ovCv = document.getElementById('ov'), ov = ovCv.getContext('2d');
+    const gl = glCv.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+    if (!gl) { alert('WebGL2 が利用できません'); }
+
+    const VS = `#version 300 es
+    layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec2 aU;
+    uniform mat4 uVP, uM;
+    out vec3 vW, vN, vC; out vec2 vUV;
+    void main() {
+      vec4 w = uM * vec4(aP, 1.0);
+      vW = w.xyz; vN = mat3(uM) * aN; vC = aC; vUV = aU;
+      gl_Position = uVP * w;
+    }`;
+    const FS = `#version 300 es
+    precision highp float;
+    in vec3 vW, vN, vC; in vec2 vUV;
+    uniform vec3 uCol, uSEm, uEm, uCam, uSun;
+    uniform float uRough, uMetal, uOpac, uMapOn, uEmMapOn, uTime;
+    uniform sampler2D uT0, uT1;
+    out vec4 o;
+    vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+    void main() {
+      vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
+      vec3 V = normalize(uCam - vW), L = normalize(uSun);
+      vec3 base = uCol; float alpha = uOpac;
+      if (uMapOn > 0.5) { vec4 tm = texture(uT0, vUV); base *= tm.rgb; alpha *= tm.a; }
+      float NL = max(dot(N, L), 0.0);
+      vec3 H = normalize(L + V); float NH = max(dot(N, H), 0.0);
+      float a = max(uRough * uRough, 0.03), a2 = a * a, d = NH*NH*(a2-1.)+1.;
+      float spec = (a2 / (3.14159 * d * d)) * 0.25;
+      vec3 F0 = mix(vec3(0.04), base, uMetal);
+      vec3 diff = base * (1.0 - uMetal);
+      vec3 key = (diff + F0 * spec) * vec3(1.15, 1.25, 1.45) * NL;
+      vec3 rimL = normalize(vec3(-0.6, -0.3, 0.7));
+      vec3 fill = diff * vec3(0.22, 0.28, 0.42) * max(dot(N, rimL), 0.0);
+      vec3 hemi = mix(vec3(0.06, 0.07, 0.11), vec3(0.24, 0.30, 0.42), N.y * 0.5 + 0.5);
+      vec3 col = key + fill + diff * hemi + uEm;
+      if (dot(uSEm, uSEm) > 0.0) {
+        float k = vC.z;
+        if (vC.x > 0.5 && vC.x < 1.5) k = 0.4 + 2.5 * (0.5 + 0.5 * sin(uTime * 3.5 + vC.y));
+        else if (vC.x > 1.5) k = vC.z * (sin(uTime * 15.0 + vC.y * 4.0) > 0.7 ? 0.3 : 1.0);
+        vec3 e = uSEm * k;
+        if (uEmMapOn > 0.5) e *= texture(uT1, vUV).rgb;
+        col += e;
+      }
+      o = vec4(pow(aces(col * 1.45), vec3(1.0 / 2.2)), alpha);
+    }`;
+
+    function mkProg(vs, fs) {
+      const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; };
+      const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+      const u = {}; for (const k of ['uVP','uM','uCol','uSEm','uEm','uCam','uSun','uRough','uMetal','uOpac','uMapOn','uEmMapOn','uTime','uT0','uT1']) u[k] = gl.getUniformLocation(p, k);
+      return { p, u };
+    }
+    const PM = mkProg(VS, FS);
+
+    function upMesh(b, mat) {
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      [[b.P,0,3],[b.N,1,3],[b.C,2,3],[b.U,3,2]].forEach(([a, loc, n]) => {
+        const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0);
+      });
+      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.I, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return { vao, n: b.I.length, m: mat };
+    }
+    function mkBox(x0, y0, z0, x1, y1, z1, mat) {
+      const F = [[[-1,0,0],[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],[[1,0,0],[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],[[0,1,0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],[[0,-1,0],[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],[[0,0,1],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[[0,0,-1],[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]];
+      const P=[], N=[], C=[], U=[], I=[];
+      for (const [n, a, b, c, d] of F) { const k = P.length / 3; for (const q of [a,b,c,d]) { P.push(...q); N.push(...n); C.push(0,0,1); U.push(0,0); } I.push(k,k+1,k+2,k,k+2,k+3); }
+      return upMesh({ P: new Float32Array(P), N: new Float32Array(N), C: new Float32Array(C), U: new Float32Array(U), I: new Uint32Array(I) }, mat);
     }
 
-    const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-    let W = 0, H = 0, dpr = 1;
+    // ---- Load baked 3D ENEMY_ASSETS ----
+    const MATS = {}, TEXS = new Map(), UNITS = {};
+    const dec = (b, T) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+    if (typeof ENEMY_ASSETS !== 'undefined') {
+      for (const [k, m] of Object.entries(ENEMY_ASSETS.mats)) {
+        const cc = m.col.map(v => Math.min(1, v * 1.35));
+        MATS[k] = { col: m.map ? [0.24, 0.28, 0.36] : cc, _col: cc, rough: m.rough, metal: m.metal, em: m.em, opac: m.opac, map: null, emMap: null, _map: m.map, _em: m.emMap };
+      }
+      for (const [k, t] of Object.entries(ENEMY_ASSETS.texs)) {
+        const i0 = t.d.indexOf(','), bs = atob(t.d.slice(i0 + 1)), u8 = new Uint8Array(bs.length);
+        for (let i = 0; i < bs.length; i++) u8[i] = bs.charCodeAt(i);
+        createImageBitmap(new Blob([u8], { type: t.d.slice(5, t.d.indexOf(';')) }), { imageOrientation: 'flipY' }).then(img => {
+          const g = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, g);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+          TEXS.set(k, g);
+          for (const m of Object.values(MATS)) { if (m._map === k) { m.map = k; m.col = m._col; } if (m._em === k) m.emMap = k; }
+        }).catch(() => {});
+      }
+      const decParts = list => list.map(p => {
+        const q = dec(p.P, Int16Array), P = new Float32Array(q.length);
+        for (let i = 0; i < q.length; i++) { const j = i % 3; P[i] = p.q[j] + (q[i] + 32500) * p.q[3 + j]; }
+        const n8 = dec(p.N, Int8Array), N = new Float32Array(n8.length);
+        for (let i = 0; i < n8.length; i++) N[i] = n8[i] / 127;
+        const u16 = dec(p.U, Int16Array), U = new Float32Array(u16.length);
+        for (let i = 0; i < u16.length; i++) U[i] = u16[i] / 64;
+        const nv = P.length / 3, C = new Float32Array(nv * 3);
+        if (p.E) { const ev = dec(p.E, Uint8Array); for (let i = 0; i < nv; i++) { const e = ev[i]; C[i*3] = e===1?1:e===2?2:0; C[i*3+1] = e?(i%11)*0.53:0; C[i*3+2] = e?1:0; } }
+        const I = p.i32 ? dec(p.I, Uint32Array) : new Uint32Array(dec(p.I, Uint16Array));
+        return upMesh({ P, N, C, U, I }, MATS[p.m]);
+      });
+      for (const [id, a] of Object.entries(ENEMY_ASSETS.assets)) {
+        const nodes = (a.nodes || []).map(nd => ({ id: nd.id, parent: nd.parent, M0: nd.M0, hidden: !!nd.hidden, spin: nd.spin, tilt: !!nd.tilt, floatPhase: nd.floatPhase ?? null, parts: decParts(nd.parts || []) }));
+        const mzs = a.muzzles || [];
+        UNITS[id] = {
+          nodes, bb: a.bb,
+          gat: mzs.filter(m => /gatling|mg|turret/i.test(m.name)),
+          aa:  mzs.filter(m => /aa_dorsal/i.test(m.name)),
+          msl: mzs.filter(m => /missile|drop|launcher/i.test(m.name)),
+          hvy: mzs.filter(m => /railgun|cannon|main/i.test(m.name)),
+          all: mzs
+        };
+      }
+    }
+
+    // Procedural 3D meshes for player, drone, deck, bullets, sparks
+    const mPly  = { col: [0.75, 0.85, 0.96], rough: 0.35, metal: 0.5, em: [0,0,0], opac: 1 };
+    const mPlyE = { col: [0.2, 0.6, 1.0], rough: 0.2, metal: 0, em: [0.6, 2.2, 3.2], opac: 1 };
+    const PLY_GPU = [mkBox(-1.4,-0.25,-0.5, 1.5,0.3,0.5, mPly), mkBox(-0.8,-0.08,-1.8, 0.5,0.08,1.8, mPly), mkBox(-1.6,-0.15,-0.25, -1.35,0.15,0.25, mPlyE)];
+    const mDrB = { col: [0.18, 0.24, 0.36], rough: 0.5, metal: 0.45, em: [0,0,0], opac: 1 };
+    const mDrE = { col: [0.3, 0.15, 0.05], rough: 0.3, metal: 0, em: [3.2, 1.3, 0.25], opac: 1 };
+    const DRONE_GPU = [mkBox(-1.3,-0.35,-0.45, 1.3,0.42,0.45, mDrB), mkBox(-0.4,-0.1,-1.5, 0.9,0.12,1.5, mDrB), mkBox(-1.38,-0.12,-0.26, -1.2,0.18,0.26, mDrE)];
+    const mDeck = { col: [0.10, 0.13, 0.19], rough: 0.9, metal: 0.1, em: [0,0,0], opac: 1 };
+    const mLine = { col: [0.2, 0.18, 0.08], rough: 0.8, metal: 0, em: [0.45, 0.35, 0.08], opac: 1 };
+    const DECK_GPU = [mkBox(-70,-1.5,-10, 40,0,10, mDeck), mkBox(-70,0.02,-0.2, 40,0.08,0.2, mLine)];
+    const BUL_GPU = {
+      ply: mkBox(-0.9,-0.09,-0.09, 0.9,0.09,0.09, { col:[0.3,0.8,1], rough:0.2, metal:0, em:[0.7,2.4,3.4], opac:1 }),
+      gat: mkBox(-1.2,-0.11,-0.11, 1.2,0.11,0.11, { col:[1,0.5,0.2], rough:0.2, metal:0, em:[3.2,1.3,0.3], opac:1 }),
+      aa:  mkBox(-0.32,-0.10,-0.10, 0.32,0.10,0.10, { col:[1,0.9,0.4], rough:0.2, metal:0, em:[3.2,2.4,0.8], opac:1 }),
+      dr:  mkBox(-0.32,-0.11,-0.11, 0.32,0.11,0.11, { col:[1,0.3,0.4], rough:0.2, metal:0, em:[3.2,0.5,0.8], opac:1 }),
+      hvy: mkBox(-2.2,-0.22,-0.22, 2.2,0.22,0.22, { col:[0.7,0.9,1], rough:0.2, metal:0, em:[2.5,2.8,3.6], opac:1 }),
+      msl: mkBox(-0.7,-0.20,-0.20, 0.7,0.20,0.20, { col:[1,0.35,0.25], rough:0.3, metal:0.2, em:[2.8,0.7,0.3], opac:1 }),
+      fx:  mkBox(-0.3,-0.3,-0.3, 0.3,0.3,0.3, { col:[1,0.6,0.2], rough:0.3, metal:0, em:[3.0,1.6,0.4], opac:1 }),
+      fxc: mkBox(-0.25,-0.25,-0.25, 0.25,0.25,0.25, { col:[0.3,0.8,1], rough:0.3, metal:0, em:[0.6,2.2,3.4], opac:1 })
+    };
+
+    // ---- Camera & projection ----
+    let W = 0, H = 0, dpr = 1, VP = null, CAM_EYE = [-14, 13.5, 62], CAM_TGT = [-14, 13.0, 0], FOV = 30 * D2R;
     function resize() {
       dpr = Math.min(devicePixelRatio || 1, 2);
       W = innerWidth; H = innerHeight;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      glCv.width = Math.round(W * dpr); glCv.height = Math.round(H * dpr);
+      ovCv.width = Math.round(W * dpr); ovCv.height = Math.round(H * dpr);
+      ov.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     addEventListener('resize', resize); resize();
 
-    // World <-> Screen mapping (preserves 44x26.5 aspect cleanly)
-    function viewBox() {
-      const ww = W_MAX - W_MIN, wh = H_MAX - H_MIN;
-      const sc = Math.min(W / ww, H / wh);
-      const ox = (W - ww * sc) * 0.5, oy = (H - wh * sc) * 0.5;
-      return { sc, ox, oy };
+    function project(p) {
+      if (!VP) return [0, 0];
+      const x = VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12];
+      const y = VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13];
+      const w = VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15] || 1;
+      return [(x / w * 0.5 + 0.5) * W, (0.5 - y / w * 0.5) * H];
     }
-    const toSx = (x, v) => v.ox + (x - W_MIN) * v.sc;
-    const toSy = (y, v) => v.oy + (H_MAX - y) * v.sc;
+    function unprojectZ0(sx, sy) {
+      const asp = W / H, th = Math.tan(FOV / 2);
+      const nx = (sx / W) * 2 - 1, ny = 1 - (sy / H) * 2;
+      const dx = nx * th * asp, dy = ny * th, dz = -1;
+      const t = -CAM_EYE[2] / dz;
+      return [CAM_EYE[0] + dx * t, CAM_EYE[1] + dy * t];
+    }
 
-    let showArc = true, autoFire = true, manualFire = false;
+    // ---- Pose evaluation for articulated enemy ----
+    function enMat(ec) {
+      const cp = Math.cos(ec.pitch), sp = Math.sin(ec.pitch), cr = Math.cos(ec.roll), sr = Math.sin(ec.roll);
+      return [cp,sp,0,0, -sp*cr,cp*cr,sr,0, sp*sr,-cp*sr,cr,0, ec.x,ec.y,ec.z,1];
+    }
+    function enPose(ec, gpu) {
+      const Wm = new Map(), rootM = enMat(ec);
+      for (const nd of gpu.nodes) {
+        const pm = nd.parent ? Wm.get(nd.parent) : rootM;
+        let anim = null;
+        if (ec.phase === 'split' && nd.id === 'section_fore') anim = mul(tM(-ec.splitD, -ec.splitD * 0.22, 0), rZ(ec.splitA));
+        else if (ec.phase === 'split' && nd.id === 'section_aft') anim = mul(tM(ec.splitD * 1.15, -ec.splitD * 0.3, 0), rZ(-ec.splitA * 1.2));
+        else if (nd.id === 'gatling_hinge_yaw') anim = rY(ec.gatYaw || 0);
+        else if (nd.id === 'gatling_hinge_pitch') anim = rZ(ec.gatPitch || 0);
+        else if (nd.id === 'gatling_barrel_cluster') anim = rX(ec.gatSpin || 0);
+        else if (nd.id === 'aa_turret_yaw') anim = rY(ec.aaYaw || 0);
+        else if (nd.id === 'aa_turret_pitch') anim = rZ(ec.aaPitch || 0);
+        else if (nd.tilt) anim = rZ(ec.rotorTilt || 0);
+        else if (nd.spin) { const a = ec.spinT * nd.spin.speed; anim = nd.spin.axis === 'x' ? rX(a) : nd.spin.axis === 'z' ? rZ(a) : rY(a); }
+        else if (nd.floatPhase !== null) anim = tM(0, Math.sin(ec.spinT * 2.2 + nd.floatPhase) * 0.28, 0);
+        Wm.set(nd.id, anim ? mul(pm, mul(nd.M0, anim)) : mul(pm, nd.M0));
+      }
+      return Wm;
+    }
+    function mzWorld(Wm, mz) {
+      const M = Wm.get(mz.node || 'root') || Wm.get('root'), p = mz.lp || mz.p;
+      return {
+        pos: [M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12], M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13], M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]],
+        dir: nrm([-M[0], -M[1], -M[2]])
+      };
+    }
+
+    // ---- Simulation state ----
+    let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], stats, simT = 0, shake = 0;
+    let showArc = true, autoFire = true, manualFire = false, tapPlace = false, activeTab = 'L01', nextEid = 1;
     const keys = {};
     addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); });
     addEventListener('keyup', e => { keys[e.code] = false; });
 
-    // Touch drag on left side moves player directly (relative delta for comfortable thumb play)
-    let dragId = null, dragLast = null;
-    cv.addEventListener('pointerdown', e => {
-      if (dragId === null) { dragId = e.pointerId; dragLast = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); }
-    });
-    cv.addEventListener('pointermove', e => {
-      if (e.pointerId !== dragId || !dragLast) return;
-      const v = viewBox();
-      ply.x = Math.max(-38, Math.min(1, ply.x + (e.clientX - dragLast[0]) / v.sc * 1.15));
-      ply.y = Math.max(1.4, Math.min(25.2, ply.y - (e.clientY - dragLast[1]) / v.sc * 1.15));
-      dragLast = [e.clientX, e.clientY];
-    });
-    const endDrag = e => { if (e.pointerId === dragId) { dragId = null; dragLast = null; } };
-    cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
-
-    const fireBtn = document.getElementById('fireBtn');
-    fireBtn.addEventListener('pointerdown', e => { e.stopPropagation(); manualFire = true; fireBtn.classList.add('on'); });
-    const endFire = () => { manualFire = false; fireBtn.classList.remove('on'); };
-    fireBtn.addEventListener('pointerup', endFire); fireBtn.addEventListener('pointercancel', endFire); fireBtn.addEventListener('pointerleave', endFire);
-
-    const autoBtn = document.getElementById('autoBtn');
-    autoBtn.addEventListener('click', () => { autoFire = !autoFire; autoBtn.classList.toggle('on', autoFire); autoBtn.textContent = 'AUTO射撃: ' + (autoFire ? 'ON' : 'OFF'); });
-    const btnArc = document.getElementById('btnArc');
-    btnArc.addEventListener('click', () => { showArc = !showArc; btnArc.classList.toggle('on', showArc); });
-    const drawer = document.getElementById('drawer');
-    document.getElementById('btnTune').addEventListener('click', () => drawer.classList.toggle('open'));
-    document.getElementById('btnClose').addEventListener('click', () => drawer.classList.remove('open'));
-    document.getElementById('btnDef').addEventListener('click', () => { Object.assign(CFG, DEF); Object.values(uiMap).forEach(f => f()); });
-    document.getElementById('btnCopy').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(JSON.stringify(CFG, null, 2)); document.getElementById('btnCopy').textContent = '✓ コピー済'; setTimeout(() => document.getElementById('btnCopy').textContent = '📋 設定コピー', 1400); } catch (e) {}
-    });
-
-    // Game state
-    let ply, L1, drones, eBul, pBul, sparks, stats, scrollX = 0, shake = 0;
-
-    function resetSim(breakArmor = false) {
-      ply = { x: -28, y: 12.5, fAcc: 0, inv: 0 };
-      L1 = {
-        phase: 'enter', t: 0, x: 26, y: 18, sx: 26, sy: 18, hx: 2.5, hy: 13.0,
-        pitch: 0, rotorTilt: 0.35, vx: 0,
-        gatAng: 0.25, gatSweepT: 0, gatAcc: 0,
-        aaAng: -0.2, aaCycleT: 0,
-        mslCD: 2.5,
-        armHp: breakArmor ? 0 : Math.round(CFG.armSec * 14), armMax: Math.round(CFG.armSec * 14),
-        armDead: breakArmor, armFlash: 0,
-        coreHp: Math.round(CFG.coreSec * 14), coreMax: Math.round(CFG.coreSec * 14), coreFlash: 0,
-        splitD: 0, splitA: 0, expAcc: 0
-      };
-      drones = []; eBul = []; pBul = []; sparks = [];
-      stats = { hit: 0, kill: 0, drWait: 2.0 };
-    }
-    document.getElementById('btnReset').addEventListener('click', () => resetSim(false));
-    document.getElementById('btnNoArm').addEventListener('click', () => { resetSim(true); L1.phase = 'hover'; L1.x = L1.hx; L1.y = L1.hy; });
-    resetSim(false);
-
-    const R = a => (Math.random() - 0.5) * 2 * a;
-    function addBlast(x, y, rad, col = '#fb923c', n = 14) {
-      sparks.push({ kind: 'ring', x, y, r: rad * 0.2, rMax: rad, t: 0, max: 0.35, col });
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2, sp = (2 + Math.random() * 12) * (rad / 2);
-        sparks.push({ kind: 'dot', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, max: 0.25 + Math.random() * 0.35, col });
+    function spawnEnemy(id, hx, hy) {
+      if (id === 'DRONE') {
+        const dp = PROFILES.DRONE;
+        const by = hy ?? (6 + Math.random() * 14);
+        for (let k = 0; k < dp.squadCount; k++) {
+          const yy = clamp(by + (k - (dp.squadCount - 1) / 2) * 3.0, 2.5, 24.0);
+          drones.push({ x: (hx ?? 18) + k * 6.0, y: yy, y0: yy, z: -0.5 + (k - 1) * 0.5, t: -k * 0.3, hp: dp.hp, shotN: 0, sAcc: 0 });
+        }
+        return;
       }
-      shake = Math.max(shake, Math.min(1, rad * 0.16));
+      if (!UNITS[id]) return;
+      const pr = PROFILES[id];
+      const defY = id === 'L01' ? 13.0 : id === 'L02' ? 17.5 : 14.5;
+      const x0 = hx ?? (2.5 + (enemies.length % 3) * 3.5);
+      const y0 = hy ?? defY;
+      enemies.push({
+        eid: nextEid++, id, phase: 'hover', t: 0, spinT: 0,
+        x: x0, y: y0, z: -1.5 - (enemies.length % 2) * 1.5, hx: x0, hy: y0,
+        pitch: 0, roll: 0, rotorTilt: 0,
+        gatYaw: 0, gatPitch: 0.25, gatSpin: 0, gatSweepDir: 1, gatAcc: 0,
+        aaYaw: 0, aaPitch: -0.18, aaCycleT: 0, aaAcc: 0,
+        mslCD: 2.5, hvyCD: 2.5, mIdx: 0,
+        armHp: Math.round(pr.armSec * 14), armMax: Math.round(pr.armSec * 14), armDead: false, armFlash: 0,
+        coreHp: Math.round(pr.coreSec * 14), coreMax: Math.round(pr.coreSec * 14), coreFlash: 0,
+        splitD: 0, splitA: 0, expAcc: 0
+      });
+      renderDrawer();
     }
 
-    function step(dt) {
-      scrollX = (scrollX + 40 * dt) % 120;
-      shake = Math.max(0, shake - dt * 2.2);
+    function resetSim() {
+      ply = { x: -28, y: 12.5, fAcc: 0, inv: 0 };
+      enemies = []; drones = []; pBul = []; eBul = []; fx = [];
+      stats = { hit: 0, kill: 0, drWait: 2.5 };
+      spawnEnemy('L01', 2.5, 13.0);
+    }
 
-      // Player move (keyboard)
+    function addFx(x, y, z, colKey, n = 10, spd = 10) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, s = (0.3 + Math.random()) * spd;
+        fx.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: R(s * 0.5), t: 0, max: 0.25 + Math.random() * 0.35, k: colKey, sc: 0.6 + Math.random() * 0.9 });
+      }
+      shake = Math.max(shake, Math.min(0.8, n * 0.015));
+    }
+
+    // ---- Step simulation ----
+    function step(dt) {
+      simT += dt; shake = Math.max(0, shake - dt * 2.4);
+      // Player movement
       let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let my = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       if (mx || my) {
         const l = Math.hypot(mx, my);
-        ply.x = Math.max(-38, Math.min(1, ply.x + (mx / l) * 24 * dt));
-        ply.y = Math.max(1.4, Math.min(25.2, ply.y + (my / l) * 24 * dt));
+        ply.x = clamp(ply.x + (mx / l) * 24 * dt, -38, 1);
+        ply.y = clamp(ply.y + (my / l) * 24 * dt, 1.5, 25.0);
       }
       ply.inv = Math.max(0, ply.inv - dt);
 
@@ -297,156 +583,205 @@
         ply.fAcc += dt;
         while (ply.fAcc >= 1 / 14) {
           ply.fAcc -= 1 / 14;
-          pBul.push({ x: ply.x + 1.4, y: ply.y + R(0.22), vx: 95, vy: R(1.8), life: 1.0 });
+          pBul.push({ x: ply.x + 1.5, y: ply.y + R(0.18), z: 0, vx: 95, vy: R(1.5), life: 1.0 });
         }
-      } else { ply.fAcc = Math.min(ply.fAcc, 1 / 14); }
+      } else ply.fAcc = Math.min(ply.fAcc, 1 / 14);
 
-      // L-01 state machine
-      if (L1) {
-        L1.t += dt;
-        L1.armFlash = Math.max(0, L1.armFlash - dt * 5.5);
-        L1.coreFlash = Math.max(0, L1.coreFlash - dt * 6.0);
-        const prevX = L1.x;
-        let wantTilt = 0;
+      // Step giant enemies
+      for (let ei = enemies.length - 1; ei >= 0; ei--) {
+        const ec = enemies[ei], gpu = UNITS[ec.id], pr = PROFILES[ec.id];
+        ec.t += dt; ec.spinT += dt;
+        ec.armFlash = Math.max(0, ec.armFlash - dt * 5.5);
+        ec.coreFlash = Math.max(0, ec.coreFlash - dt * 6.0);
+        const prevX = ec.x;
 
-        if (L1.phase === 'dying') {
-          L1.expAcc -= dt;
-          if (L1.expAcc <= 0) { L1.expAcc = 0.11; addBlast(L1.x + R(7), L1.y + R(2.5), 2.5, '#fb923c', 10); }
-          if (L1.t >= 0.65) { addBlast(L1.x + 1.5, L1.y, 4.0, '#fde047', 24); L1.phase = 'split'; L1.t = 0; L1.splitD = 0; L1.splitA = 0; }
-        } else if (L1.phase === 'split') {
-          L1.splitD += dt * 4.2; L1.splitA += dt * 0.36;
-          if (L1.t >= 1.0) {
-            for (const ox of [-6, -2, 1.5, 5, 8]) addBlast(L1.x + ox, L1.y + R(1.8), 4.5, '#fb923c', 18);
-            L1.phase = 'dead'; L1.t = 0;
+        if (ec.phase === 'dying') {
+          ec.expAcc -= dt;
+          if (ec.expAcc <= 0) { ec.expAcc = 0.11; addFx(ec.x + R(7), ec.y + R(2.5), ec.z + 1, 'fx', 10, 12); }
+          if (ec.t >= 0.65) { addFx(ec.x + 1.5, ec.y, ec.z, 'fx', 22, 16); ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; }
+          continue;
+        }
+        if (ec.phase === 'split') {
+          ec.splitD += dt * 4.2; ec.splitA += dt * 0.36;
+          if (ec.t >= 1.0) {
+            for (const ox of [-6, -2, 1.5, 5, 8]) addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 16, 18);
+            enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
           }
-        } else if (L1.phase === 'dead') {
-          if (L1.t >= 2.2) resetSim(false);
-        } else if (L1.phase === 'enter') {
-          const u = Math.min(1, L1.t / 2.6), e = 1 - Math.pow(1 - u, 3);
-          L1.x = L1.sx + (L1.hx - L1.sx) * e;
-          L1.y = L1.sy + (L1.hy - L1.sy) * e;
-          L1.pitch = -0.12 * Math.sin(u * Math.PI);
-          wantTilt = u < 0.3 ? 0.38 : -0.42 * Math.sin(((u - 0.3) / 0.7) * Math.PI);
-          if (u >= 1) { L1.phase = 'hover'; L1.t = 0; }
-        } else if (L1.phase === 'hover') {
-          L1.x = L1.hx + Math.sin(L1.t * 0.7) * 2.2;
-          L1.y = L1.hy + Math.sin(L1.t * 1.35) * 1.35;
-          L1.pitch = Math.sin(L1.t * 0.9) * 0.035;
-          wantTilt = Math.max(-0.38, Math.min(0.38, -((L1.x - prevX) / Math.max(dt, 1e-4)) * 0.14));
+          continue;
+        }
 
-          const dx = ply.x - L1.x, dy = ply.y - L1.y, distX = Math.max(4, -dx);
-          const inUpper = dy > 1.2, inDead = Math.abs(dy) <= 2.6;
+        // Gentle hover sway
+        ec.x = ec.hx + Math.sin(ec.t * 0.7 + ec.eid) * 2.0;
+        ec.y = ec.hy + Math.sin(ec.t * 1.3 + ec.eid) * 1.25;
+        ec.pitch = Math.sin(ec.t * 0.9) * 0.03;
+        ec.roll = Math.cos(ec.t * 0.8) * 0.035;
+        const vx = dt > 0 ? (ec.x - prevX) / dt : 0;
+        ec.rotorTilt += (clamp(-vx * 0.14, -0.38, 0.38) - ec.rotorTilt) * Math.min(1, dt * 5);
 
-          // 1) Dorsal AA jab
-          const wantAa = inUpper ? -Math.max(0.10, Math.min(1.15, Math.atan2(dy, distX))) : -0.14;
-          L1.aaAng += (wantAa - L1.aaAng) * Math.min(1, dt * 5.0);
-          const aaAct = CFG.aaSetInt * 3, aaTot = aaAct + CFG.aaCD;
-          if (inUpper) {
-            const pC = L1.aaCycleT; L1.aaCycleT = (L1.aaCycleT + dt) % aaTot;
-            if (L1.aaCycleT < aaAct) {
-              const pS = pC % CFG.aaSetInt, cS = L1.aaCycleT % CFG.aaSetInt;
-              const fireAA = () => {
-                const mx = L1.x - 1.65 - Math.cos(-L1.aaAng) * 3.0, my = L1.y + 3.25 + Math.sin(-L1.aaAng) * 3.0;
-                eBul.push({ k: 'aa', x: mx, y: my, vx: -Math.cos(-L1.aaAng) * CFG.aaSpd, vy: Math.sin(-L1.aaAng) * CFG.aaSpd, life: 5.5 });
-              };
-              if (pS < 0.05 && cS >= 0.05) fireAA();
-              if (pS < 0.21 && cS >= 0.21) fireAA();
+        const dx = ply.x - ec.x, dy = ply.y - ec.y, distX = Math.max(4, -dx);
+
+        if (ec.id === 'L01') {
+          const wg = pr.weapons.gatling, wa = pr.weapons.aa, wm = pr.weapons.missile;
+          // 1) Gatling
+          const gTot = wg.burst + wg.pause, gOn = wg.enabled && ((ec.t % gTot) < wg.burst);
+          if (gOn && gpu.gat.length) {
+            const minR = wg.arcMin * D2R, maxR = wg.arcMax * D2R, maxStep = wg.turnRate * D2R * dt;
+            if (wg.aimMode === 'sweep') {
+              ec.gatPitch += ec.gatSweepDir * maxStep;
+              if (ec.gatPitch >= maxR) { ec.gatPitch = maxR; ec.gatSweepDir = -1; }
+              if (ec.gatPitch <= minR) { ec.gatPitch = minR; ec.gatSweepDir = 1; }
+            } else {
+              const targetA = clamp(Math.atan2(-dy, distX), minR, maxR);
+              const diff = targetA - ec.gatPitch;
+              ec.gatPitch += clamp(diff, -maxStep, maxStep);
             }
-          } else if (L1.aaCycleT >= aaAct) { L1.aaCycleT = (L1.aaCycleT + dt) % aaTot; }
-
-          // 2) Thick periodic sweeping gatling
-          const gTot = CFG.gatBurst + CFG.gatPause, gOn = (L1.t % gTot) < CFG.gatBurst;
-          if (gOn) {
-            L1.gatSweepT += dt;
-            const baseP = dy < 3.0 ? Math.max(0.08, Math.min(1.05, Math.atan2(Math.max(1.5, -dy + 1.5), distX))) : 0.32;
-            const sweep = Math.sin(L1.gatSweepT * 2.5) * (CFG.gatSweep * 0.5 * Math.PI / 180);
-            const wantG = Math.max(0.04, Math.min(1.22, baseP + sweep));
-            L1.gatAng += (wantG - L1.gatAng) * Math.min(1, dt * 6.0);
-            L1.gatAcc += dt;
-            while (L1.gatAcc >= CFG.gatInt) {
-              L1.gatAcc -= CFG.gatInt;
-              const mx = L1.x - 3.1 - Math.cos(L1.gatAng) * 5.2, my = L1.y - 3.2 - Math.sin(L1.gatAng) * 5.2;
-              const a = L1.gatAng + R(0.03);
-              eBul.push({ k: 'gat', x: mx, y: my, vx: -Math.cos(a) * CFG.gatSpd, vy: -Math.sin(a) * CFG.gatSpd, life: 4.5 });
+            ec.gatSpin += 26 * dt;
+            ec.gatAcc += dt;
+            const iv = 1 / Math.max(0.5, wg.rps);
+            while (ec.gatAcc >= iv) {
+              ec.gatAcc -= iv;
+              const Wm = enPose(ec, gpu), { pos, dir } = mzWorld(Wm, gpu.gat[0]);
+              const sp = R(wg.spread * D2R), ca = Math.cos(sp), sa = Math.sin(sp);
+              const vx0 = dir[0]*ca - dir[1]*sa, vy0 = dir[0]*sa + dir[1]*ca;
+              eBul.push({ k: 'gat', x: pos[0], y: pos[1], z: 0, vx: vx0 * wg.speed, vy: vy0 * wg.speed, life: 5.0 });
             }
-          } else {
-            L1.gatAng += (0.14 - L1.gatAng) * Math.min(1, dt * 3.0);
-            L1.gatAcc = 0;
+          } else { ec.gatAcc = 0; }
+
+          // 2) Dorsal AA
+          if (wa.enabled && gpu.aa.length) {
+            const minR = wa.arcMin * D2R, maxR = wa.arcMax * D2R, maxStep = wa.turnRate * D2R * dt;
+            const inArc = dy > 1.0 || wa.aimMode === 'sweep';
+            const targetA = wa.aimMode === 'sweep'
+              ? (minR + maxR) * 0.5 + Math.sin(ec.t * (wa.turnRate / 45)) * (maxR - minR) * 0.5
+              : clamp(-Math.atan2(Math.max(0.5, dy), distX), minR, maxR);
+            ec.aaPitch += clamp(targetA - ec.aaPitch, -maxStep, maxStep);
+
+            const setDur = wa.burst + wa.pause, actDur = setDur * (wa.sets || 3), totDur = actDur + (wa.cooldown || 4.5);
+            if (inArc) {
+              ec.aaCycleT = (ec.aaCycleT + dt) % totDur;
+              if (ec.aaCycleT < actDur && (ec.aaCycleT % setDur) < wa.burst) {
+                ec.aaAcc += dt;
+                const iv = 1 / Math.max(0.5, wa.rps);
+                while (ec.aaAcc >= iv) {
+                  ec.aaAcc -= iv;
+                  const Wm = enPose(ec, gpu), { pos, dir } = mzWorld(Wm, gpu.aa[(ec.mIdx++) % gpu.aa.length]);
+                  const sp = R(wa.spread * D2R), ca = Math.cos(sp), sa = Math.sin(sp);
+                  eBul.push({ k: 'aa', x: pos[0], y: pos[1], z: 0, vx: (dir[0]*ca - dir[1]*sa) * wa.speed, vy: (dir[0]*sa + dir[1]*ca) * wa.speed, life: 6.0 });
+                }
+              } else ec.aaAcc = 0;
+            } else if (ec.aaCycleT >= actDur) { ec.aaCycleT = (ec.aaCycleT + dt) % totDur; }
           }
 
-          // 3) Frontal dead-zone missile counter (long CD)
-          L1.mslCD = Math.max(0, L1.mslCD - dt);
-          if (inDead && L1.mslCD <= 0) {
-            L1.mslCD = CFG.mslCD;
-            for (let k = 0; k < CFG.mslCnt; k++) {
-              eBul.push({
-                k: 'msl', x: L1.x + 2.5, y: L1.y + 1.5,
-                vx: -8 - k * 3.5, vy: 8 + (k % 2) * 5,
-                age: 0, life: 6.0, tx: ply.x + R(3.0), ty: ply.y + R(2.8), locked: false
-              });
+          // 3) Missile pod
+          ec.mslCD = Math.max(0, ec.mslCD - dt);
+          if (wm.enabled && ec.mslCD <= 0 && gpu.msl.length) {
+            const trig = wm.aimMode === 'deadzone' ? Math.abs(dy) <= wm.deadZoneH : true;
+            if (trig) {
+              ec.mslCD = wm.cooldown;
+              const Wm = enPose(ec, gpu);
+              for (let k = 0; k < wm.count; k++) {
+                const { pos } = mzWorld(Wm, gpu.msl[(ec.mIdx++) % gpu.msl.length]);
+                eBul.push({ k: 'msl', x: pos[0], y: pos[1], z: 0, vx: -10 - k * 3, vy: 9 + (k % 2) * 5, spd: wm.speed, age: 0, life: 6.0, tx: ply.x + R(wm.spread), ty: ply.y + R(wm.spread) });
+              }
             }
+          }
+        } else if (ec.id === 'L02') {
+          const w1 = pr.weapons.mg, w2 = pr.weapons.missile, Wm = enPose(ec, gpu);
+          if (w1.enabled && ((ec.t % (w1.burst + w1.pause)) < w1.burst) && gpu.gat.length) {
+            ec.gatAcc += dt; const iv = 1 / Math.max(0.5, w1.rps);
+            while (ec.gatAcc >= iv) {
+              ec.gatAcc -= iv;
+              const { pos } = mzWorld(Wm, gpu.gat[(ec.mIdx++) % gpu.gat.length]);
+              const baseA = w1.aimMode === 'sweep' ? Math.PI + Math.sin(ec.t * w1.turnRate * D2R) * 0.45 : Math.atan2(ply.y - pos[1], ply.x - pos[0]);
+              const a = baseA + R(w1.spread * D2R);
+              eBul.push({ k: 'gat', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w1.speed, vy: Math.sin(a) * w1.speed, life: 4.5 });
+            }
+          } else ec.gatAcc = 0;
+          ec.mslCD = Math.max(0, ec.mslCD - dt);
+          if (w2.enabled && ec.mslCD <= 0 && gpu.msl.length) {
+            ec.mslCD = w2.cooldown;
+            for (let k = 0; k < w2.count; k++) {
+              const { pos } = mzWorld(Wm, gpu.msl[(ec.mIdx++) % gpu.msl.length]);
+              eBul.push({ k: 'msl', x: pos[0], y: pos[1], z: 0, vx: -11 - k * 3, vy: 9 + k * 2, spd: w2.speed, age: 0, life: 6.0, tx: ply.x + R(w2.spread), ty: ply.y + R(w2.spread) });
+            }
+          }
+        } else if (ec.id === 'L03') {
+          const w1 = pr.weapons.turret, w2 = pr.weapons.railgun, Wm = enPose(ec, gpu);
+          if (w1.enabled && ((ec.t % (w1.burst + w1.pause)) < w1.burst) && gpu.gat.length) {
+            ec.gatAcc += dt; const iv = 1 / Math.max(0.5, w1.rps);
+            while (ec.gatAcc >= iv) {
+              ec.gatAcc -= iv;
+              const { pos } = mzWorld(Wm, gpu.gat[(ec.mIdx++) % gpu.gat.length]);
+              const baseA = w1.aimMode === 'sweep' ? Math.PI + Math.sin(ec.t * w1.turnRate * D2R) * 0.5 : Math.atan2(ply.y - pos[1], ply.x - pos[0]);
+              const a = baseA + R(w1.spread * D2R);
+              eBul.push({ k: 'aa', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w1.speed, vy: Math.sin(a) * w1.speed, life: 5.0 });
+            }
+          } else ec.gatAcc = 0;
+          ec.hvyCD = Math.max(0, ec.hvyCD - dt);
+          if (w2.enabled && ec.hvyCD <= 0 && gpu.hvy.length) {
+            ec.hvyCD = w2.pause;
+            const { pos } = mzWorld(Wm, gpu.hvy[0]);
+            const a = Math.atan2(ply.y - pos[1], ply.x - pos[0]) + R(w2.spread * D2R);
+            eBul.push({ k: 'hvy', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w2.speed, vy: Math.sin(a) * w2.speed, life: 3.0 });
+            addFx(pos[0], pos[1], 0, 'fxc', 8, 9);
           }
         }
-        L1.rotorTilt += (wantTilt - L1.rotorTilt) * Math.min(1, dt * 5.0);
       }
 
       // Periodic small drone squad
-      if (CFG.droneOn) {
+      const dp = PROFILES.DRONE;
+      if (dp.autoSpawn) {
         stats.drWait -= dt;
-        if (stats.drWait <= 0 && drones.length < 7) {
-          stats.drWait = CFG.droneInt;
-          const by = 5 + Math.random() * 15;
-          for (let k = 0; k < CFG.droneCnt; k++) {
-            const yy = Math.max(2.5, Math.min(23.5, by + (k - (CFG.droneCnt - 1) / 2) * 3.0));
-            drones.push({ x: 18 + k * 6.5, y: yy, y0: yy, t: -k * 0.35, hp: 3, shotN: 0 });
-          }
-        }
+        if (stats.drWait <= 0 && drones.length < 7) { stats.drWait = dp.spawnInterval; spawnEnemy('DRONE'); }
       }
       for (let i = drones.length - 1; i >= 0; i--) {
         const d = drones[i]; d.t += dt;
-        d.x -= 13.5 * dt;
-        d.y = Math.max(2.0, Math.min(24.5, d.y0 + Math.sin(d.t * 2.4 + i) * 2.1));
-        if ((d.shotN === 0 && d.t > 1.1) || (d.shotN === 1 && d.t > 2.7)) {
-          d.shotN++;
-          const dx = ply.x - (d.x - 1.2), dy = ply.y - d.y, l = Math.hypot(dx, dy) || 1;
-          eBul.push({ k: 'dr', x: d.x - 1.2, y: d.y, vx: dx / l * CFG.droneSpd, vy: dy / l * CFG.droneSpd, life: 5.0 });
+        d.x -= dp.moveSpeed * dt;
+        d.y = clamp(d.y0 + Math.sin(d.t * 2.4 + i) * 2.1, 2.0, 24.5);
+        const wg = dp.weapons.gun;
+        if (wg.enabled && d.t > 0.8 && d.shotN < wg.maxShots) {
+          d.sAcc += dt;
+          if (d.sAcc >= 1 / Math.max(0.2, wg.rps)) {
+            d.sAcc = 0; d.shotN++;
+            const a = wg.aimMode === 'sweep' ? Math.PI : Math.atan2(ply.y - d.y, ply.x - (d.x - 1.3));
+            const a2 = a + R(wg.spread * D2R);
+            eBul.push({ k: 'dr', x: d.x - 1.3, y: d.y, z: 0, vx: Math.cos(a2) * wg.speed, vy: Math.sin(a2) * wg.speed, life: 5.0 });
+          }
         }
-        if (d.x < -46) drones.splice(i, 1);
+        if (d.x < -48) drones.splice(i, 1);
       }
 
       // Player bullets
       for (let i = pBul.length - 1; i >= 0; i--) {
         const b = pBul[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
         let hit = false;
-        // Drones
         for (let j = drones.length - 1; j >= 0; j--) {
           const d = drones[j];
           if (Math.hypot(b.x - d.x, b.y - d.y) < 1.8) {
             d.hp--; hit = true;
-            if (d.hp <= 0) { addBlast(d.x, d.y, 2.2, '#fb923c', 10); drones.splice(j, 1); stats.kill++; }
-            else sparks.push({ kind: 'dot', x: b.x, y: b.y, vx: -8 + R(4), vy: R(6), t: 0, max: 0.18, col: '#7dd3fc' });
+            if (d.hp <= 0) { addFx(d.x, d.y, d.z, 'fx', 12, 11); drones.splice(j, 1); stats.kill++; }
+            else addFx(b.x, b.y, 0.5, 'fxc', 3, 6);
             break;
           }
         }
-        // L-01
-        if (!hit && L1 && L1.phase !== 'dying' && L1.phase !== 'split' && L1.phase !== 'dead') {
-          const lx = b.x - L1.x, ly = b.y - L1.y;
-          if (Math.abs(lx) < 9.5 && Math.abs(ly) < 3.8) {
-            hit = true;
-            if (!L1.armDead && lx > -9.5 && lx < -3.0 && ly > -0.8 && ly < 3.2) {
-              L1.armHp--; L1.armFlash = 1.0;
-              sparks.push({ kind: 'dot', x: b.x, y: b.y, vx: -10 + R(5), vy: R(7), t: 0, max: 0.2, col: '#38bdf8' });
-              if (L1.armHp <= 0) { L1.armDead = true; L1.armFlash = 0; addBlast(L1.x - 6.0, L1.y + 1.2, 3.6, '#38bdf8', 22); }
-            } else if (L1.armDead && L1.coreHp > 0 && lx > -8.5 && lx < -3.0 && ly > -0.6 && ly < 2.8) {
-              L1.coreHp--; L1.coreFlash = 1.0;
-              sparks.push({ kind: 'dot', x: b.x, y: b.y, vx: -10 + R(5), vy: R(8), t: 0, max: 0.22, col: '#fde047' });
-              if (L1.coreHp <= 0) { L1.phase = 'dying'; L1.t = 0; L1.expAcc = 0; addBlast(L1.x - 5.5, L1.y + 1.1, 3.8, '#fb923c', 22); }
-            } else {
-              sparks.push({ kind: 'dot', x: b.x, y: b.y, vx: -8 + R(4), vy: R(5), t: 0, max: 0.16, col: '#cbd5e1' });
+        if (!hit) {
+          for (const ec of enemies) {
+            if (ec.phase === 'dying' || ec.phase === 'split') continue;
+            const lx = b.x - ec.x, ly = b.y - ec.y;
+            if (Math.abs(lx) < 9.8 && Math.abs(ly) < 4.0) {
+              hit = true;
+              if (!ec.armDead && lx > -9.8 && lx < -3.0 && ly > -0.8 && ly < 3.2) {
+                ec.armHp--; ec.armFlash = 1.0; addFx(b.x, b.y, ec.z + 2, 'fxc', 3, 7);
+                if (ec.armHp <= 0) { ec.armDead = true; ec.armFlash = 0; addFx(ec.x - 6, ec.y + 1.2, ec.z, 'fxc', 22, 14); }
+              } else if (ec.armDead && ec.coreHp > 0 && lx > -8.5 && lx < -3.0 && ly > -0.6 && ly < 2.8) {
+                ec.coreHp--; ec.coreFlash = 1.0; addFx(b.x, b.y, ec.z + 2, 'fx', 4, 8);
+                if (ec.coreHp <= 0) { ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0; addFx(ec.x - 5.5, ec.y + 1.1, ec.z, 'fx', 20, 14); }
+              } else addFx(b.x, b.y, ec.z + 2, 'fxc', 2, 5);
+              break;
             }
           }
         }
-        if (hit || b.life <= 0 || b.x > 20) pBul.splice(i, 1);
+        if (hit || b.life <= 0 || b.x > 25) pBul.splice(i, 1);
       }
 
       // Enemy bullets
@@ -456,223 +791,284 @@
           b.age += dt;
           if (b.age < 0.32) { b.vy -= 20 * dt; b.vx *= Math.exp(-1.5 * dt); b.vy *= Math.exp(-1.5 * dt); }
           else if (b.age < 0.85) {
-            const dx = b.tx - b.x, dy = b.ty - b.y, l = Math.hypot(dx, dy) || 1;
-            const curL = Math.hypot(b.vx, b.vy) || 1;
-            const nx = b.vx / curL + (dx / l - b.vx / curL) * Math.min(1, dt * 11);
-            const ny = b.vy / curL + (dy / l - b.vy / curL) * Math.min(1, dt * 11);
-            const nl = Math.hypot(nx, ny) || 1;
-            b.vx = nx / nl * CFG.mslSpd; b.vy = ny / nl * CFG.mslSpd;
+            const dx = b.tx - b.x, dy = b.ty - b.y, l = Math.hypot(dx, dy) || 1, cl = Math.hypot(b.vx, b.vy) || 1;
+            const nx = b.vx/cl + (dx/l - b.vx/cl) * Math.min(1, dt * 11), ny = b.vy/cl + (dy/l - b.vy/cl) * Math.min(1, dt * 11), nl = Math.hypot(nx, ny) || 1;
+            b.vx = nx / nl * (b.spd || 34); b.vy = ny / nl * (b.spd || 34);
           }
         }
         b.x += b.vx * dt; b.y += b.vy * dt;
-        const hr = b.k === 'msl' ? 1.15 : b.k === 'gat' ? 0.95 : 0.72;
+        const hr = b.k === 'msl' ? 1.2 : b.k === 'hvy' ? 1.5 : b.k === 'gat' ? 0.95 : 0.72;
         if (ply.inv <= 0 && Math.hypot(b.x - ply.x, b.y - ply.y) < hr) {
-          stats.hit++; ply.inv = 0.65; addBlast(ply.x, ply.y, 2.0, '#f87171', 12);
+          stats.hit++; ply.inv = 0.65; addFx(ply.x, ply.y, 0, 'fx', 14, 12);
           eBul.splice(i, 1); continue;
         }
-        if (b.life <= 0 || b.y < 0.2 || b.y > 27 || b.x < -46 || b.x > 24) eBul.splice(i, 1);
+        if (b.life <= 0 || b.y < 0.1 || b.y > 28 || b.x < -50 || b.x > 26) eBul.splice(i, 1);
       }
 
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i]; s.t += dt;
-        if (s.kind === 'dot') { s.x += s.vx * dt; s.y += s.vy * dt; s.vy -= 12 * dt; }
-        if (s.t >= s.max) sparks.splice(i, 1);
+      for (let i = fx.length - 1; i >= 0; i--) {
+        const f = fx[i]; f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vy -= 12 * dt;
+        if (f.t >= f.max) fx.splice(i, 1);
       }
     }
 
+    // ---- Render WebGL2 + 2D HUD overlay ----
     function draw() {
-      const v = viewBox();
-      ctx.save();
-      if (shake > 0.01) ctx.translate(R(shake * 8), R(shake * 8));
+      gl.viewport(0, 0, glCv.width, glCv.height);
+      gl.clearColor(0.035, 0.052, 0.088, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
 
-      // Night highway sky gradient
-      const gr = ctx.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, '#050811'); gr.addColorStop(0.7, '#0d1524'); gr.addColorStop(1, '#141c2b');
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      const asp = W / Math.max(1, H);
+      const dist = Math.max(14.5 / Math.tan(FOV / 2), 29 / (Math.tan(FOV / 2) * asp));
+      const sx = shake > 0.01 ? R(shake * 0.5) : 0, sy = shake > 0.01 ? R(shake * 0.5) : 0;
+      CAM_EYE = [-14 + sx, 13.5 + sy, dist]; CAM_TGT = [-14, 13.0, 0];
+      VP = mul(persp(FOV, asp, 0.5, 400), lookAt(CAM_EYE, CAM_TGT, [0, 1, 0]));
 
-      // Subtle scrolling highway deck & skyline silhouette
-      const gy = toSy(0.6, v);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      for (let gx = -scrollX; gx < W + 120; gx += 120) {
-        const bh = 40 + ((Math.round((gx + scrollX) * 7) % 5) * 18);
-        ctx.fillRect(gx, gy - bh, 86, bh);
-      }
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(0, gy, W, H - gy);
-      ctx.strokeStyle = 'rgba(234, 179, 8, 0.35)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+      const u = PM.u;
+      gl.useProgram(PM.p);
+      gl.uniformMatrix4fv(u.uVP, false, VP);
+      gl.uniform3fv(u.uCam, CAM_EYE);
+      gl.uniform3fv(u.uSun, nrm([0.45, 0.55, 0.7]));
+      gl.uniform1f(u.uTime, simT);
+      gl.uniform1i(u.uT0, 0); gl.uniform1i(u.uT1, 1);
+      gl.uniform3fv(u.uEm, [0, 0, 0]);
 
-      // Play area bounds
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)'; ctx.lineWidth = 1;
-      ctx.strokeRect(toSx(-40, v), toSy(25.5, v), 44 * v.sc, 24.4 * v.sc);
+      const drawOne = (g, M) => {
+        const m = g.m;
+        gl.uniformMatrix4fv(u.uM, false, M);
+        gl.uniform3fv(u.uCol, m.col); gl.uniform1f(u.uRough, m.rough); gl.uniform1f(u.uMetal, m.metal);
+        gl.uniform3fv(u.uSEm, m.em || [0,0,0]); gl.uniform1f(u.uOpac, m.opac ?? 1);
+        gl.uniform1f(u.uMapOn, m.map ? 1 : 0); gl.uniform1f(u.uEmMapOn, m.emMap ? 1 : 0);
+        if (m.map) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEXS.get(m.map)); }
+        if (m.emMap) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, TEXS.get(m.emMap)); }
+        gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+      };
 
-      // L-01 firing arc guides (optional)
-      if (showArc && L1 && L1.phase === 'hover') {
-        const ex = toSx(L1.x, v), ey = toSy(L1.y, v);
-        // Dead zone band
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.07)';
-        ctx.fillRect(toSx(-40, v), toSy(L1.y + 2.6, v), (L1.x - (-40)) * v.sc, 5.2 * v.sc);
-        // Gatling current aim ray
-        const gmx = toSx(L1.x - 3.1, v), gmy = toSy(L1.y - 3.2, v);
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.25)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
-        ctx.beginPath(); ctx.moveTo(gmx, gmy); ctx.lineTo(gmx - Math.cos(L1.gatAng) * 32 * v.sc, gmy + Math.sin(L1.gatAng) * 32 * v.sc); ctx.stroke();
-        // AA current aim ray
-        const amx = toSx(L1.x - 1.65, v), amy = toSy(L1.y + 3.25, v);
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.22)';
-        ctx.beginPath(); ctx.moveTo(amx, amy); ctx.lineTo(amx - Math.cos(-L1.aaAng) * 32 * v.sc, amy - Math.sin(-L1.aaAng) * 32 * v.sc); ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      // Highway deck
+      const deckM = tM(0, 0, 0);
+      for (const g of DECK_GPU) drawOne(g, deckM);
 
-      // Draw L-01
-      if (L1 && L1.phase !== 'dead') {
-        const drawHalf = (isFore) => {
-          ctx.save();
-          const ox = L1.phase === 'split' ? (isFore ? -L1.splitD : L1.splitD * 1.15) : 0;
-          const oy = L1.phase === 'split' ? (isFore ? -L1.splitD * 0.22 : -L1.splitD * 0.3) : 0;
-          const ang = L1.pitch + (L1.phase === 'split' ? (isFore ? L1.splitA : -L1.splitA * 1.2) : 0);
-          ctx.translate(toSx(L1.x + ox, v), toSy(L1.y + oy, v));
-          ctx.rotate(-ang);
-          const sc = v.sc;
-          if (isFore) {
-            // Fore hull
-            ctx.fillStyle = '#1e2b3c'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(-9.0*sc, -0.4*sc); ctx.lineTo(-4.0*sc, -2.1*sc); ctx.lineTo(1.5*sc, -2.2*sc);
-            ctx.lineTo(1.5*sc, 1.8*sc); ctx.lineTo(-3.5*sc, 1.8*sc); ctx.lineTo(-8.8*sc, 0.4*sc);
-            ctx.closePath(); ctx.fill(); ctx.stroke();
-
-            // Bridge core (exposed when armor destroyed)
-            ctx.fillStyle = L1.coreFlash > 0.05 ? '#fb923c' : '#334155';
-            ctx.fillRect(-7.2*sc, -1.7*sc, 3.0*sc, 1.2*sc);
-            ctx.fillStyle = '#38bdf8'; ctx.fillRect(-7.0*sc, -1.45*sc, 2.5*sc, 0.55*sc);
-
-            // Armor front (with EM cyan shield flash!)
-            if (!L1.armDead) {
-              ctx.fillStyle = L1.armFlash > 0.05 ? `rgba(56, 189, 248, ${0.45 + L1.armFlash * 0.5})` : '#263549';
-              ctx.strokeStyle = L1.armFlash > 0.05 ? '#7dd3fc' : '#eab308';
-              ctx.lineWidth = L1.armFlash > 0.05 ? 3 : 1.5;
-              ctx.beginPath();
-              ctx.moveTo(-9.2*sc, -0.2*sc); ctx.lineTo(-7.2*sc, -2.3*sc); ctx.lineTo(-4.1*sc, -2.3*sc);
-              ctx.lineTo(-4.1*sc, -0.3*sc); ctx.closePath(); ctx.fill(); ctx.stroke();
-            }
-
-            // Tilt-rotors (front & rear)
-            for (const [rx, ry, rw] of [[-1.4, 1.35, 2.8], [0.65, 0.95, 2.2]]) {
-              ctx.save(); ctx.translate(rx*sc, ry*sc); ctx.rotate(-L1.rotorTilt);
-              ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
-              ctx.fillRect(-rw*0.5*sc, -0.45*sc, rw*sc, 0.9*sc); ctx.strokeRect(-rw*0.5*sc, -0.45*sc, rw*sc, 0.9*sc);
-              ctx.restore();
-            }
-
-            // Dorsal AA turret
-            ctx.save(); ctx.translate(-1.65*sc, -3.25*sc); ctx.rotate(L1.aaAng);
-            ctx.fillStyle = '#334155'; ctx.fillRect(-0.8*sc, -0.45*sc, 1.8*sc, 0.9*sc);
-            ctx.strokeStyle = '#eab308'; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.moveTo(-0.5*sc, 0); ctx.lineTo(-3.2*sc, 0); ctx.stroke();
-            ctx.restore();
-
-            // Under-nose Gatling
-            ctx.save(); ctx.translate(-3.1*sc, 3.2*sc); ctx.rotate(-L1.gatAng);
-            ctx.fillStyle = '#334155'; ctx.fillRect(-1.2*sc, -0.45*sc, 2.4*sc, 0.9*sc);
-            ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(-1.0*sc, 0); ctx.lineTo(-5.2*sc, 0); ctx.stroke();
-            ctx.restore();
-
-            if (L1.phase === 'split') {
-              ctx.strokeStyle = '#f97316'; ctx.lineWidth = 4;
-              ctx.beginPath(); ctx.moveTo(1.5*sc, -2.1*sc); ctx.lineTo(1.5*sc, 1.7*sc); ctx.stroke();
-            }
-          } else {
-            // Aft hull + missile pods + tail fin
-            ctx.fillStyle = '#192434'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(1.5*sc, -2.2*sc); ctx.lineTo(8.8*sc, -2.1*sc); ctx.lineTo(9.3*sc, -3.4*sc);
-            ctx.lineTo(9.0*sc, 0.2*sc); ctx.lineTo(1.5*sc, 1.8*sc); ctx.closePath(); ctx.fill(); ctx.stroke();
-            // Missile pod box
-            ctx.fillStyle = L1.mslCD <= 0.1 ? '#7f1d1d' : '#1e293b'; ctx.strokeStyle = L1.mslCD <= 0.1 ? '#f87171' : '#64748b';
-            ctx.fillRect(2.0*sc, -2.5*sc, 2.2*sc, 1.1*sc); ctx.strokeRect(2.0*sc, -2.5*sc, 2.2*sc, 1.1*sc);
-            if (L1.phase === 'split') {
-              ctx.strokeStyle = '#f97316'; ctx.lineWidth = 4;
-              ctx.beginPath(); ctx.moveTo(1.5*sc, -2.1*sc); ctx.lineTo(1.5*sc, 1.7*sc); ctx.stroke();
-            }
-          }
-          ctx.restore();
-        };
-        drawHalf(true); drawHalf(false);
-
-        // L-01 Status Bars above ship
-        if (L1.phase === 'hover' || L1.phase === 'enter') {
-          const bx = toSx(L1.x - 5.5, v), by = toSy(L1.y + 5.2, v), bw = 11 * v.sc;
-          ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx, by, bw, 7);
-          if (!L1.armDead) {
-            ctx.fillStyle = '#38bdf8'; ctx.fillRect(bx, by, bw * Math.max(0, L1.armHp / L1.armMax), 7);
-            ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(`ARMOR ${Math.ceil(L1.armHp)}`, bx, by - 4);
-          } else {
-            ctx.fillStyle = '#fb923c'; ctx.fillRect(bx, by, bw * Math.max(0, L1.coreHp / L1.coreMax), 7);
-            ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(`CORE EXPOSED! ${Math.ceil(L1.coreHp)}`, bx, by - 4);
-          }
-          // Missile CD indicator
-          ctx.fillStyle = L1.mslCD <= 0.05 ? '#f87171' : '#94a3b8';
-          ctx.font = '10px ui-monospace, monospace';
-          ctx.fillText(L1.mslCD <= 0.05 ? 'MSL: READY' : `MSL CD: ${L1.mslCD.toFixed(1)}s`, bx + bw - 74, by - 4);
-        }
-      }
-
-      // Draw small drones
-      for (const d of drones) {
-        const sx = toSx(d.x, v), sy = toSy(d.y, v), sc = v.sc;
-        ctx.fillStyle = '#253347'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(sx - 1.3*sc, sy); ctx.lineTo(sx + 1.1*sc, sy - 0.6*sc); ctx.lineTo(sx + 1.1*sc, sy + 0.6*sc); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#f59e0b'; ctx.fillRect(sx - 1.35*sc, sy - 0.16*sc, 0.35*sc, 0.32*sc);
-      }
-
-      // Draw player ship
+      // Player
       if (ply.inv <= 0 || Math.floor(ply.inv * 20) % 2 === 0) {
-        const px = toSx(ply.x, v), py = toSy(ply.y, v), sc = v.sc;
-        ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(px + 1.5*sc, py); ctx.lineTo(px - 1.2*sc, py - 0.65*sc); ctx.lineTo(px - 0.8*sc, py + 0.65*sc); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+        const pM = tM(ply.x, ply.y, 0);
+        for (const g of PLY_GPU) drawOne(g, pM);
       }
 
-      // Player bullets
-      ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.5;
-      for (const b of pBul) {
-        const sx = toSx(b.x, v), sy = toSy(b.y, v);
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 14, sy); ctx.stroke();
-      }
+      // Small drones
+      for (const d of drones) { const dM = tM(d.x, d.y, d.z); for (const g of DRONE_GPU) drawOne(g, dM); }
 
-      // Enemy bullets
+      // Real 3D Giant Enemies (opaque then alpha)
+      const drawEnemies = alpha => {
+        for (const ec of enemies) {
+          const gpu = UNITS[ec.id]; if (!gpu) continue;
+          const Wm = enPose(ec, gpu);
+          for (const nd of gpu.nodes) {
+            if (!nd.parts.length) continue;
+            if (nd.id === 'armor_front' && ec.armDead) continue;
+            if ((nd.id === 'cut_fore' || nd.id === 'cut_aft') && ec.phase !== 'split') continue;
+            const fl = nd.id === 'armor_front' && ec.armFlash > 0.01 ? ec.armFlash : 0;
+            const cfl = nd.id === 'core' && ec.coreFlash > 0.01 ? ec.coreFlash : 0;
+            if (fl) gl.uniform3fv(u.uEm, [0.10*fl, 0.55*fl, 1.15*fl]);
+            else if (cfl) gl.uniform3fv(u.uEm, [1.2*cfl, 0.35*cfl, 0.1*cfl]);
+            const M = Wm.get(nd.id);
+            for (const g of nd.parts) if (((g.m.opac ?? 1) < 0.999) === alpha) drawOne(g, M);
+            if (fl || cfl) gl.uniform3fv(u.uEm, [0, 0, 0]);
+          }
+        }
+      };
+      drawEnemies(false);
+
+      // 3D Bullets & FX
+      for (const b of pBul) drawOne(BUL_GPU.ply, tM(b.x, b.y, 0));
       for (const b of eBul) {
-        const sx = toSx(b.x, v), sy = toSy(b.y, v);
-        if (b.k === 'gat') {
-          const l = Math.hypot(b.vx, b.vy) || 1;
-          ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 3.2;
-          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - (b.vx / l) * 14, sy + (b.vy / l) * 14); ctx.stroke();
-        } else if (b.k === 'msl') {
-          ctx.fillStyle = '#f87171'; ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = 'rgba(251, 146, 60, 0.6)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - b.vx * 0.25, sy + b.vy * 0.25); ctx.stroke();
-        } else {
-          // Small AA / Drone bullets
-          ctx.fillStyle = b.k === 'dr' ? '#f43f5e' : '#fde047';
-          ctx.beginPath(); ctx.arc(sx, sy, 3.0, 0, Math.PI * 2); ctx.fill();
-        }
+        const a = Math.atan2(b.vy, b.vx);
+        drawOne(BUL_GPU[b.k] || BUL_GPU.aa, mul(tM(b.x, b.y, 0), rZ(a)));
+      }
+      for (const f of fx) {
+        const sc = f.sc * (1 - f.t / f.max);
+        drawOne(BUL_GPU[f.k] || BUL_GPU.fx, [sc,0,0,0, 0,sc,0,0, 0,0,sc,0, f.x,f.y,f.z,1]);
       }
 
-      // Sparks & blast rings
-      for (const s of sparks) {
-        const a = 1 - s.t / s.max;
-        ctx.globalAlpha = Math.max(0, a);
-        if (s.kind === 'ring') {
-          ctx.strokeStyle = s.col; ctx.lineWidth = 3 * a;
-          ctx.beginPath(); ctx.arc(toSx(s.x, v), toSy(s.y, v), (s.r + (s.rMax - s.r) * (s.t / s.max)) * v.sc, 0, Math.PI * 2); ctx.stroke();
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      drawEnemies(true);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+
+      // 2D Overlay HUD (HP bars, missile CD, firing arc guides)
+      ov.clearRect(0, 0, W, H);
+      for (const ec of enemies) {
+        if (ec.phase === 'dying' || ec.phase === 'split') continue;
+        const [bx, by] = project([ec.x - 5, ec.y + 4.8, ec.z]);
+        const bw = 110;
+        ov.fillStyle = 'rgba(0,0,0,0.6)'; ov.fillRect(bx, by, bw, 6);
+        if (!ec.armDead) {
+          ov.fillStyle = '#38bdf8'; ov.fillRect(bx, by, bw * Math.max(0, ec.armHp / ec.armMax), 6);
+          ov.fillStyle = '#bae6fd'; ov.font = 'bold 10px sans-serif'; ov.fillText(`${ec.id} ARMOR ${ec.armHp}`, bx, by - 4);
         } else {
-          ctx.fillStyle = s.col; ctx.fillRect(toSx(s.x, v) - 2, toSy(s.y, v) - 2, 4, 4);
+          ov.fillStyle = '#fb923c'; ov.fillRect(bx, by, bw * Math.max(0, ec.coreHp / ec.coreMax), 6);
+          ov.fillStyle = '#fde047'; ov.font = 'bold 10px sans-serif'; ov.fillText(`${ec.id} CORE! ${ec.coreHp}`, bx, by - 4);
+        }
+        if (ec.id === 'L01' || ec.id === 'L02') {
+          ov.fillStyle = ec.mslCD <= 0.1 ? '#f87171' : '#94a3b8'; ov.font = '10px ui-monospace, monospace';
+          ov.fillText(ec.mslCD <= 0.1 ? 'MSL:READY' : `MSL:${ec.mslCD.toFixed(1)}s`, bx + bw + 6, by + 6);
+        }
+        if (showArc && ec.id === 'L01') {
+          const [p0x, p0y] = project([-40, ec.y + PROFILES.L01.weapons.missile.deadZoneH, 0]);
+          const [p1x, p1y] = project([ec.x, ec.y - PROFILES.L01.weapons.missile.deadZoneH, 0]);
+          ov.fillStyle = 'rgba(239, 68, 68, 0.08)'; ov.fillRect(p0x, p0y, p1x - p0x, p1y - p0y);
         }
       }
-      ctx.globalAlpha = 1;
-      ctx.restore();
     }
 
+    // ---- Pointer / Touch controls ----
+    let dragId = null, dragLast = null;
+    glCv.addEventListener('pointerdown', e => {
+      if (tapPlace) {
+        const [wx, wy] = unprojectZ0(e.clientX, e.clientY);
+        spawnEnemy(document.getElementById('spawnSel').value, clamp(wx, -12, 16), clamp(wy, 4, 23));
+        return;
+      }
+      if (dragId === null) { dragId = e.pointerId; dragLast = [e.clientX, e.clientY]; glCv.setPointerCapture(e.pointerId); }
+    });
+    glCv.addEventListener('pointermove', e => {
+      if (e.pointerId !== dragId || !dragLast) return;
+      const sc = H / 28;
+      ply.x = clamp(ply.x + (e.clientX - dragLast[0]) / sc * 1.1, -38, 1);
+      ply.y = clamp(ply.y - (e.clientY - dragLast[1]) / sc * 1.1, 1.5, 25.0);
+      dragLast = [e.clientX, e.clientY];
+    });
+    const endDrag = e => { if (e.pointerId === dragId) { dragId = null; dragLast = null; } };
+    glCv.addEventListener('pointerup', endDrag); glCv.addEventListener('pointercancel', endDrag);
+
+    const fireBtn = document.getElementById('fireBtn');
+    fireBtn.addEventListener('pointerdown', e => { e.stopPropagation(); manualFire = true; fireBtn.classList.add('on'); });
+    const endFire = () => { manualFire = false; fireBtn.classList.remove('on'); };
+    fireBtn.addEventListener('pointerup', endFire); fireBtn.addEventListener('pointercancel', endFire); fireBtn.addEventListener('pointerleave', endFire);
+
+    const autoBtn = document.getElementById('autoBtn');
+    autoBtn.addEventListener('click', () => { autoFire = !autoFire; autoBtn.classList.toggle('on', autoFire); autoBtn.textContent = 'AUTO射撃: ' + (autoFire ? 'ON' : 'OFF'); });
+    document.getElementById('btnArc').addEventListener('click', e => { showArc = !showArc; e.currentTarget.classList.toggle('on', showArc); });
+    document.getElementById('btnAdd').addEventListener('click', () => spawnEnemy(document.getElementById('spawnSel').value));
+    document.getElementById('btnClear').addEventListener('click', () => { enemies = []; drones = []; eBul = []; renderDrawer(); });
+    document.getElementById('btnReset').addEventListener('click', resetSim);
+    document.getElementById('btnTapPlace').addEventListener('click', e => {
+      tapPlace = !tapPlace;
+      e.currentTarget.classList.toggle('on', tapPlace);
+      document.getElementById('placeBanner').classList.toggle('show', tapPlace);
+    });
+
+    // ---- Tuning Drawer UI ----
+    const drawer = document.getElementById('drawer');
+    document.getElementById('btnTune').addEventListener('click', () => drawer.classList.toggle('open'));
+    document.getElementById('btnClose').addEventListener('click', () => drawer.classList.remove('open'));
+    document.getElementById('profTabs').addEventListener('click', e => {
+      const b = e.target.closest('.tab'); if (!b) return;
+      activeTab = b.dataset.k;
+      document.querySelectorAll('#profTabs .tab').forEach(t => t.classList.toggle('on', t === b));
+      renderDrawer();
+    });
+
+    function mkSlider(parent, label, obj, key, min, max, step, unit, onChange) {
+      const row = document.createElement('div'); row.className = 'row';
+      const val = document.createElement('b');
+      const top = document.createElement('div'); top.className = 'row-top'; top.innerHTML = `<span>${label}</span>`; top.appendChild(val);
+      const inp = document.createElement('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = obj[key];
+      const fmt = v => (step < 0.1 ? v.toFixed(2) : step < 1 ? v.toFixed(1) : Math.round(v)) + unit;
+      val.textContent = fmt(obj[key]);
+      inp.addEventListener('input', () => { obj[key] = +inp.value; val.textContent = fmt(obj[key]); saveProfiles(); if (onChange) onChange(); });
+      row.append(top, inp); parent.appendChild(row);
+    }
+
+    function renderDrawer() {
+      const body = document.getElementById('drBody'); body.innerHTML = '';
+      const pr = PROFILES[activeTab];
+
+      // Active placed enemies quick list
+      if (enemies.length) {
+        const c = document.createElement('div'); c.className = 'card';
+        c.innerHTML = `<div class="card-hd"><span>配置中の大型機 (${enemies.length})</span></div>`;
+        for (const ec of enemies) {
+          const it = document.createElement('div'); it.className = 'active-item';
+          it.innerHTML = `<span><b>${ec.id}</b> (X:${ec.hx.toFixed(0)}, Y:${ec.hy.toFixed(0)})</span>`;
+          const del = document.createElement('button'); del.className = 'btn'; del.style.minHeight = '28px'; del.textContent = '削除';
+          del.addEventListener('click', () => { enemies = enemies.filter(x => x.eid !== ec.eid); renderDrawer(); });
+          it.appendChild(del); c.appendChild(it);
+        }
+        body.appendChild(c);
+      }
+
+      // General / Durability card
+      const gc = document.createElement('div'); gc.className = 'card';
+      gc.innerHTML = `<div class="card-hd"><span>${pr.name} — 基本設定</span></div>`;
+      if (activeTab === 'DRONE') {
+        const lbl = document.createElement('label'); lbl.style.fontSize = '12px';
+        const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = pr.autoSpawn;
+        chk.addEventListener('change', () => { pr.autoSpawn = chk.checked; saveProfiles(); });
+        lbl.append(chk, ' 周期的に自動出現させる'); gc.appendChild(lbl);
+        mkSlider(gc, '湧き間隔', pr, 'spawnInterval', 2, 16, 0.5, ' 秒');
+        mkSlider(gc, '編隊数', pr, 'squadCount', 1, 6, 1, ' 体');
+        mkSlider(gc, '移動速度', pr, 'moveSpeed', 6, 28, 0.5, ' m/s');
+        mkSlider(gc, '耐久 (発)', pr, 'hp', 1, 10, 1, ' 発');
+      } else {
+        mkSlider(gc, '艦橋アーマー耐久 (フルオート秒)', pr, 'armSec', 1, 12, 0.5, ' 秒', () => {
+          enemies.filter(e => e.id === activeTab && !e.armDead).forEach(e => { e.armMax = Math.round(pr.armSec * 14); e.armHp = Math.min(e.armHp, e.armMax); });
+        });
+        mkSlider(gc, '露出艦橋耐久 (フルオート秒)', pr, 'coreSec', 0.5, 5, 0.5, ' 秒', () => {
+          enemies.filter(e => e.id === activeTab).forEach(e => { e.coreMax = Math.round(pr.coreSec * 14); e.coreHp = Math.min(e.coreHp, e.coreMax); });
+        });
+      }
+      body.appendChild(gc);
+
+      // Weapon cards
+      for (const [wk, w] of Object.entries(pr.weapons)) {
+        const c = document.createElement('div'); c.className = 'card';
+        const hd = document.createElement('div'); hd.className = 'card-hd';
+        const title = document.createElement('span'); title.textContent = w.label;
+        const lbl = document.createElement('label');
+        const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = w.enabled;
+        chk.addEventListener('change', () => { w.enabled = chk.checked; saveProfiles(); });
+        lbl.append(chk, '有効'); hd.append(title, lbl); c.appendChild(hd);
+
+        // Aim mode selector
+        if (w.aimMode !== undefined) {
+          const sel = document.createElement('select'); sel.className = 'mini';
+          const opts = [['aim', '狙い: 自機狙い'], ['sweep', '狙い: 一定ルーチンばら撒き'], ['deadzone', '狙い: 正面死角カウンター']];
+          for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; if (w.aimMode === v) o.selected = true; sel.appendChild(o); }
+          sel.addEventListener('change', () => { w.aimMode = sel.value; saveProfiles(); });
+          c.appendChild(sel);
+        }
+        if (w.rps !== undefined)       mkSlider(c, '発射レート', w, 'rps', 0.5, 25, 0.5, ' 発/秒');
+        if (w.count !== undefined)     mkSlider(c, '斉射本数', w, 'count', 1, 8, 1, ' 発');
+        if (w.speed !== undefined)     mkSlider(c, '弾速', w, 'speed', 8, 90, 1, ' m/s');
+        if (w.turnRate !== undefined)  mkSlider(c, '射撃時角速度', w, 'turnRate', 15, 240, 5, ' °/秒');
+        if (w.arcMin !== undefined)    mkSlider(c, '射角 最小', w, 'arcMin', -75, 75, 2, '°');
+        if (w.arcMax !== undefined)    mkSlider(c, '射角 最大', w, 'arcMax', -75, 75, 2, '°');
+        if (w.deadZoneH !== undefined) mkSlider(c, '正面反応幅 (±m)', w, 'deadZoneH', 1.0, 10.0, 0.2, ' m');
+        if (w.spread !== undefined)    mkSlider(c, '弾精度ブレ (±° / 0=完全直線)', w, 'spread', 0, 15, 0.5, '°');
+        if (w.burst !== undefined)     mkSlider(c, '掃射 / バースト時間', w, 'burst', 0.1, 6.0, 0.1, ' 秒');
+        if (w.pause !== undefined)     mkSlider(c, '休止時間', w, 'pause', 0.2, 8.0, 0.1, ' 秒');
+        if (w.sets !== undefined)      mkSlider(c, '連射セット数', w, 'sets', 1, 6, 1, ' 回');
+        if (w.cooldown !== undefined)  mkSlider(c, 'クールダウン', w, 'cooldown', 1.0, 16.0, 0.5, ' 秒');
+        if (w.maxShots !== undefined)  mkSlider(c, '1機あたり発射数', w, 'maxShots', 1, 5, 1, ' 発');
+        body.appendChild(c);
+      }
+    }
+
+    // Export modal
+    const modal = document.getElementById('modal'), jsonOut = document.getElementById('jsonOut');
+    document.getElementById('btnExport').addEventListener('click', () => {
+      jsonOut.value = JSON.stringify(PROFILES, null, 2);
+      modal.classList.add('open');
+      jsonOut.focus(); jsonOut.select();
+    });
+    document.getElementById('mClose').addEventListener('click', () => modal.classList.remove('open'));
+    document.getElementById('mCopy').addEventListener('click', async () => {
+      jsonOut.select();
+      try { await navigator.clipboard.writeText(jsonOut.value); document.getElementById('mCopy').textContent = '✓ コピー完了！チャットに貼り付けてください'; setTimeout(() => document.getElementById('mCopy').textContent = 'クリップボードにコピー', 1800); } catch (e) {}
+    });
+    document.getElementById('btnDef').addEventListener('click', () => { PROFILES = deepCopy(DEF_PROFILES); saveProfiles(); renderDrawer(); });
+
+    // Start
+    resetSim();
     let last = performance.now(), fT = [];
     function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
