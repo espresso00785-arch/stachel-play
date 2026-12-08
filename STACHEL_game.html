@@ -36085,7 +36085,7 @@ const HW = (() => {
       if (ok) return { x: bb[0] + gx * GC, z: bb[2] + gz * GC, y: h0 }; }
     return null; }
   // ---- layout ----
-  const CH = 250, NCH = 24;   // chunk grid over the 6 km square
+  const CH = 500, NCH = 12;   // chunk grid over the 6 km square
   const chIdx = (x, z) => { const i = Math.max(0, Math.min(NCH - 1, Math.floor(x / CH))), j = Math.max(0, Math.min(NCH - 1, Math.floor(-z / CH))); return j * NCH + i; };
   const LANDS = [['GATE_ZERO', 3350, 60, 0], ['SMOG_DOME', 450, 3100, 0], ['NORTH_PYLON', 2100, 5300, 0], ['TWIN_TOWERS', 5100, 3500, 0], ['ARC_PILLAR', 5150, 2300, 0], ['CORE_SPIRE', 3300, 2050, 0]];
   const district = (x, y) => x < 2000 ? 'W' : y > 3500 ? 'N' : x > 3800 ? 'E' : 'C';
@@ -36236,18 +36236,20 @@ const HW = (() => {
     g(-9000, 9000, 15000, -15000, [0.03, 0.028, 0.026]); for (const k of o.P.slice(-18)) {}
     return o;
   }
-  // merge one chunk's instances into per-material buckets (engine format: P N C U I)
+  // merge one chunk's instances into per-material buckets (engine format: P N C U I), split into base vs near-only detail
+  const isDetail = k => k.includes(':ROOF_') || k.includes(':PROP_') || k.includes('_SIGN');
   function mergeChunk(ci) {
-    const list = layout().near[ci], B = new Map(); let seed = ci * 17.3;
-    for (const it of list) { const a = asset(it.key); if (!a) continue; const M = it.M; seed += 1.91;
-      for (const p of a.parts) { let b = B.get(p.m); if (!b) { b = { P: [], N: [], C: [], U: [], I: [], nv: 0 }; B.set(p.m, b); }
+    const list = layout().near[ci], B = new Map(), D = new Map(); let seed = ci * 17.3;
+    for (const it of list) { const a = asset(it.key); if (!a) continue; const M = it.M, T = isDetail(it.key) ? D : B; seed += 1.91;
+      for (const p of a.parts) { let b = T.get(p.m); if (!b) { b = { P: [], N: [], C: [], U: [], I: [], nv: 0 }; T.set(p.m, b); }
         const base = b.nv, nv = p.P.length / 3;
         for (let i = 0; i < nv; i++) { const x = p.P[i * 3], y = p.P[i * 3 + 1], z = p.P[i * 3 + 2], nx = p.N[i * 3], ny = p.N[i * 3 + 1], nz = p.N[i * 3 + 2];
           b.P.push(M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14]);
           let wx = M[0] * nx + M[4] * ny + M[8] * nz, wy = M[1] * nx + M[5] * ny + M[9] * nz, wz = M[2] * nx + M[6] * ny + M[10] * nz; const l = Math.hypot(wx, wy, wz) || 1; b.N.push(wx / l, wy / l, wz / l);
           const e = p.E ? p.E[i] : 0; b.C.push(e === 1 ? 1 : e === 2 ? 2 : 0, e ? seed + (i % 7) * 0.37 : 0, e ? 1 : 0); b.U.push(p.U[i * 2], p.U[i * 2 + 1]); }
         for (let i = 0; i < p.I.length; i++) b.I.push(base + p.I[i]); b.nv += nv; } }
-    return [...B].map(([m, b]) => ({ m, P: new Float32Array(b.P), N: new Float32Array(b.N), C: new Float32Array(b.C), U: new Float32Array(b.U), I: new Uint32Array(b.I) }));
+    const pack = M => [...M].map(([m, b]) => ({ m, P: new Float32Array(b.P), N: new Float32Array(b.N), C: new Float32Array(b.C), U: new Float32Array(b.U), I: new Uint32Array(b.I) }));
+    return { base: pack(B), detail: pack(D) };
   }
   function landParts(key) { const a = asset(key); if (!a) return []; return a.parts.map(p => { const nv = p.P.length / 3, C = new Float32Array(nv * 3);
     if (p.E) for (let i = 0; i < nv; i++) { const e = p.E[i]; C[i * 3] = e === 1 ? 1 : e === 2 ? 2 : 0; C[i * 3 + 1] = e ? (i % 11) * 0.53 : 0; C[i * 3 + 2] = e ? 1 : 0; }
@@ -36662,7 +36664,7 @@ void main(){
    vec4 tc=texture(uT0,vUV); base=tc.rgb; alpha=tc.a;
    if(uDecal<.5){ vec3 mr=texture(uT2,vUV).rgb; rough=mr.g; metal=mr.b; N=perturb(N,vW,vUV,texture(uT1,vUV).rgb*2.-1.); }
  }
- float sh=min(shadow(),shadow2(N,L)); float NL=max(dot(N,L),0.);
+ float sh=uSh2On<-.5?1.:min(shadow(),shadow2(N,L)); float NL=max(dot(N,L),0.);
  vec3 H=normalize(L+V); float NH=max(dot(N,H),0.), VH=max(dot(V,H),0.);
  float a=max(rough*rough,.02), a2=a*a, dd=NH*NH*(a2-1.)+1., Dg=a2/(3.14159*dd*dd);
  vec3 F0=mix(vec3(.04),base,metal); vec3 F=F0+(1.-F0)*pow(1.-VH,5.);
@@ -37904,10 +37906,11 @@ ENVS.hwN = Object.assign({}, ENVS.cityN, { night: 0.8 });   // murky air: the mo
 const HW_SUN = MT.nrm([0.45, 0.36, -0.82]);   // the moon: low over the north-east wall
 window.__hws = HWS;
 const hwBossHidden = () => HWS.on && STG.off - HWS.X0 > -150;
-function hwUp(b, mk) { const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-  [[b.P, 0, 3], [b.N, 1, 3], [b.C, 2, 3], [b.U, 3, 2]].forEach(([a, loc, n]) => { const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); });
-  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.I, gl.STATIC_DRAW); gl.bindVertexArray(null);
-  return { vao, n: b.I.length, m: mk, bufs: null }; }
+function hwUp(b, mk) { const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao);
+  [[b.P, 0, 3], [b.N, 1, 3], [b.C, 2, 3], [b.U, 3, 2]].forEach(([a, loc, n]) => { const bf = gl.createBuffer(); bufs.push(bf); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); });
+  const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.I, gl.STATIC_DRAW); gl.bindVertexArray(null);
+  return { vao, n: b.I.length, m: mk, bufs }; }
+const hwDel = arr => { for (const g of arr) { gl.deleteVertexArray(g.vao); if (g.bufs) for (const bf of g.bufs) gl.deleteBuffer(bf); } };
 function hwInit() {
   if (HWS.gpu) return true; if (typeof HW === 'undefined' || typeof HW_ASSETS === 'undefined' || !STG.gpu) return false;
   for (const [k, m] of Object.entries(HW_ASSETS.mats)) { const dk = m.em[0] + m.em[1] + m.em[2] > 0 ? 1 : ({ N: 0.6, E: 0.66, C: 0.56, W: 0.8 })[k[0]] || 1, cc = m.col.map(v => v * dk); HWS.mats[k] = { col: m.map ? [0.2, 0.21, 0.23] : cc, _col: cc, rough: m.rough, metal: m.metal, em: m.em, opac: m.opac, map: null, emMap: null, vc: 0, _map: m.map, _em: m.emMap }; }
@@ -37933,7 +37936,7 @@ function hwInit() {
   HWS.gpu = { ms: Math.round(performance.now() - t0) }; return true; }
 function hwFrame(p) { const c = Math.cos(p.vth), s = Math.sin(p.vth);
   return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, -(c * p.x + s * p.z), -p.h, s * p.x - c * p.z, 1]; }
-function hwInView(dx, dz, th, pad) { const c = Math.cos(th), s = Math.sin(th), x = c * dx + s * dz, z = -s * dx + c * dz, r = pad === undefined ? 260 : pad;   // chunk centre in the battle frame; camera sits ~55 m out on +z looking -z
+function hwInView(dx, dz, th, pad) { const c = Math.cos(th), s = Math.sin(th), x = c * dx + s * dz, z = -s * dx + c * dz, r = pad === undefined ? 420 : pad;   // chunk centre in the battle frame; camera sits ~55 m out on +z looking -z
   const ya = (BV.yawK || 0) + (HWS.on ? BV.hwYaw || 0 : 0), cy = Math.cos(ya), sy = Math.sin(ya), z0 = z - 60;
   const rx = x * cy - z0 * sy, rz = x * sy + z0 * cy, sl = Math.max(0.85, (lastCam && lastCam.tx ? lastCam.tx : 0.7) * 1.25);
   return rz < r && Math.abs(rx) < sl * Math.max(0, -rz) + r; }
@@ -37944,7 +37947,7 @@ function hwStep(dt) {   // stage-driven scroll: cruise -> 144 km/h while climbin
   const p = HW.pose(Math.max(0, s)); hwDirector(s, p, dt);
   if (s > 1330 && !HWS.out) { HWS.out = simT; snd('charge', [0, 5, 0], { vol: 0.9 }); shake = Math.max(shake, 0.25); glowBoost = 1.8; }   // breakout above the rooftops
   const k = smooth01((p.h - 10) / 110), base = ENVS.cityN;
-  if (s > -60) { env = ENVS.hwN; ENVS.hwN.fogD = base.fogD + (0.00052 - base.fogD) * k; const c = Math.cos(-p.vth), sn = Math.sin(-p.vth); ENVS.hwN.sun = MT.nrm([c * HW_SUN[0] - sn * HW_SUN[2], HW_SUN[1], sn * HW_SUN[0] + c * HW_SUN[2]]); }
+  if (s > -60) { env = ENVS.hwN; ENVS.hwN.fogD = base.fogD + (0.00058 - base.fogD) * k; const c = Math.cos(-p.vth), sn = Math.sin(-p.vth); ENVS.hwN.sun = MT.nrm([c * HW_SUN[0] - sn * HW_SUN[2], HW_SUN[1], sn * HW_SUN[0] + c * HW_SUN[2]]); }
   hwStream(p);
   for (const l of HWS.lands) { const d = Math.hypot(l.x - p.x, l.z - p.z); l.useHi = d < 1700;
     if (l.useHi && !l.hi) l.hi = HW.landParts('L:' + l.id + '_HI').map(b => hwUp(b, HWS.mats[b.m])); if (!l.lo) l.lo = HW.landParts('L:' + l.id + '_LO').map(b => hwUp(b, HWS.mats[b.m])); }
@@ -37961,30 +37964,34 @@ function hwDirector(s, p, dt) {
   const k = Math.min(1, dt * (cy > 0.05 && cy < 0.95 ? 1.1 : 0.6)); BV.hwYaw = (BV.hwYaw || 0) + (tY - (BV.hwYaw || 0)) * k; BV.hwTilt = (BV.hwTilt || 0) + (tT - (BV.hwTilt || 0)) * k;
 }
 function hwStream(p, pre) {   // stream detailed chunks around the road point (all directions within R0, in-view closest first)
-  const want = new Set(), R0 = 4500; const ci0 = Math.floor(p.x / HW.CH), cj0 = Math.floor(-p.z / HW.CH), rr = Math.ceil(R0 / HW.CH) + 1;
+  const want = new Set(), R0 = 3200; const ci0 = Math.floor(p.x / HW.CH), cj0 = Math.floor(-p.z / HW.CH), rr = Math.ceil(R0 / HW.CH) + 1;
   for (let j = cj0 - rr; j <= cj0 + rr; j++) for (let i = ci0 - rr; i <= ci0 + rr; i++) { if (i < 0 || j < 0 || i >= HW.NCH || j >= HW.NCH) continue;
-    const dx = (i + 0.5) * HW.CH - p.x, dz = -(j + 0.5) * HW.CH - p.z; if (Math.hypot(dx, dz) < R0 + 180) want.add(j * HW.NCH + i); }
-  for (const [ci, ch] of HWS.chunks) if (!want.has(ci) && Math.hypot(ch.cx - p.x, ch.cz - p.z) > R0 + 800) { for (const g of ch.set) gl.deleteVertexArray(g.vao); HWS.chunks.delete(ci); }
+    const dx = (i + 0.5) * HW.CH - p.x, dz = -(j + 0.5) * HW.CH - p.z; if (Math.hypot(dx, dz) < R0 + 250) want.add(j * HW.NCH + i); }
+  for (const [ci, ch] of HWS.chunks) if (!want.has(ci) && Math.hypot(ch.cx - p.x, ch.cz - p.z) > R0 + 900) { hwDel(ch.base); hwDel(ch.detail); HWS.chunks.delete(ci); }
   const t0 = performance.now(); const info = ci => { const dx = ((ci % HW.NCH) + 0.5) * HW.CH - p.x, dz = -(Math.floor(ci / HW.NCH) + 0.5) * HW.CH - p.z; return { ci, d: Math.hypot(dx, dz), v: hwInView(dx, dz, p.vth) ? 0 : 1 }; };
   const order = [...want].filter(ci => !HWS.chunks.has(ci)).map(info).sort((a, b) => (a.v - b.v) || (a.d - b.d));
-  for (const { ci } of order) { if (performance.now() - t0 > (pre ? 10 : 14)) break; const set = HW.mergeChunk(ci).map(b => hwUp(b, HWS.mats[b.m]));
-    HWS.chunks.set(ci, { set, cx: ((ci % HW.NCH) + 0.5) * HW.CH, cz: -(Math.floor(ci / HW.NCH) + 0.5) * HW.CH }); }
+  for (const { ci } of order) { if (performance.now() - t0 > (pre ? 10 : 14)) break; const mc = HW.mergeChunk(ci);
+    HWS.chunks.set(ci, { base: mc.base.map(b => hwUp(b, HWS.mats[b.m])), detail: mc.detail.map(b => hwUp(b, HWS.mats[b.m])), cx: ((ci % HW.NCH) + 0.5) * HW.CH, cz: -(Math.floor(ci / HW.NCH) + 0.5) * HW.CH }); }
 }
 function hwDraw(P, setM) {
   if (!HWS.gpu) return; const u = P.u, s = STG.off - HWS.X0, p = HW.pose(Math.max(0, s)), Mf = hwFrame(s < 0 ? Object.assign({}, p, { x: p.x + Math.cos(p.th) * s, z: p.z + Math.sin(p.th) * s }) : p);
-  gl.uniform1f(u.uSh2On, 0);
-  const one = g => { const m = g.m; if (!m) return; gl.uniform3fv(u.uCol, m.col); gl.uniform1f(u.uRough, m.rough); gl.uniform1f(u.uMetal, m.metal); gl.uniform3fv(u.uSEm, m.em); gl.uniform1f(u.uOpac, m.opac);
+  gl.uniform1f(u.uSh2On, -1);   // skip shadow map sampling on distant highway world
+  let lastM = null;
+  const bindM = m => { if (m === lastM) return; lastM = m; gl.uniform3fv(u.uCol, m.col); gl.uniform1f(u.uRough, m.rough); gl.uniform1f(u.uMetal, m.metal); gl.uniform3fv(u.uSEm, m.em); gl.uniform1f(u.uOpac, m.opac);
     gl.uniform1f(u.uMapOn, m.map ? 1 : 0); gl.uniform1f(u.uVCol, m.vc ? 1 : 0); gl.uniform1f(u.uEmMapOn, m.emMap ? 1 : 0);
-    if (m.map) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.map)); } if (m.emMap) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.emMap)); }
-    gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); };
-  const vis = new Set(); for (const [ci, ch] of HWS.chunks) if (hwInView(ch.cx - p.x, ch.cz - p.z, p.vth)) vis.add(ci);
+    if (m.map) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.map)); } if (m.emMap) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.emMap)); } };
+  const one = g => { if (!g.m) return; bindM(g.m); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); };
+  const vis = new Map(); for (const [ci, ch] of HWS.chunks) { const dx = ch.cx - p.x, dz = ch.cz - p.z; if (hwInView(dx, dz, p.vth)) vis.set(ci, Math.hypot(dx, dz)); }
   const pass = alpha => { setM(Mf); if (!alpha) { one(HWS.far);
       let st = -1, n = 0; const flush = () => { if (n) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, st * 4); } n = 0; st = -1; };
       one(Object.assign({}, HWS.boxes, { n: 0 }));   // binds material + VAO
       HWS.boxR.forEach(([a, c], ci) => { if (!c) return; if (vis.has(ci)) { flush(); return; } if (st >= 0 && st + n === a) n += c; else { flush(); st = a; n = c; } }); flush(); }
-    for (const ci of vis) { const ch = HWS.chunks.get(ci); for (const g of ch.set) if (g.m && (g.m.opac < 0.999) === alpha) one(g); }
+    const byM = new Map(), addG = arr => { for (const g of arr) if (g.m && (g.m.opac < 0.999) === alpha) { let l = byM.get(g.m); if (!l) { l = []; byM.set(g.m, l); } l.push(g); } };
+    for (const [ci, d] of vis) { const ch = HWS.chunks.get(ci); addG(ch.base); if (d < 1800) addG(ch.detail); }
+    for (const [m, list] of byM) { bindM(m); for (const g of list) { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
     for (const l of HWS.lands) { const set = l.useHi && l.hi ? l.hi : l.lo; if (!set) continue; setM(mul(Mf, l.M)); for (const g of set) if (g.m && (g.m.opac < 0.999) === alpha) one(g); } };
   pass(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); pass(true); gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.uniform1f(u.uSh2On, 0);
 }
 function bvArea() { const c = BV.cfg, R = BV.anchor + c.r; return { L: R - c.w, R, F: c.f, C: c.c }; }
 function bvPlace() { root.p = [0, 0, 0]; root.yaw = -Math.PI / 2; BV.anchor = 0; const a = bvArea(); BV.ply = [a.L + (a.R - a.L) * 0.25, (a.F + a.C) / 2]; }
