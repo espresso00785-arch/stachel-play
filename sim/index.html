@@ -171,6 +171,7 @@
     <button id="btnReset" class="btn" type="button">↻ リセット</button>
     <button id="btnKillTest" class="btn" style="border-color:rgba(248,113,113,0.65);color:#fca5a5" type="button">💥 撃破テスト</button>
     <div class="spacer"></div>
+    <button id="btnSfx" class="btn on" type="button">🔊 音</button>
     <button id="btnArc" class="btn on" type="button">👁 射角</button>
     <button id="btnHB" class="btn on" type="button">📦 判定</button>
     <button id="btnTune" class="btn on" type="button">⚙ 挙動設定</button>
@@ -691,6 +692,42 @@
       spawnEnemy('L01', 2.5, 13.0);
     }
 
+    // ---- WebAudio SFX Engine (Stable Audio 3.0 pack, ../sfx/*.mp3) ----
+    let sfxOn = true, actx = null;
+    const sfxBufs = {}, sfxLast = {};
+    const SFX_FILES = {
+      shot_ply: '../sfx/shot_ply.mp3', shot_gat: '../sfx/shot_gat.mp3', shot_msl: '../sfx/shot_msl.mp3',
+      hit_armor: '../sfx/hit_armor.mp3', break_armor: '../sfx/break_armor.mp3', hit_core: '../sfx/hit_core.mp3',
+      l01_split: '../sfx/l01_split.mp3', l01_exp: '../sfx/l01_exp.mp3', l02_emp: '../sfx/l02_emp.mp3', l03_nova: '../sfx/l03_nova.mp3'
+    };
+    function initAudio() {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        actx = new AC();
+        for (const [k, url] of Object.entries(SFX_FILES)) {
+          fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? actx.decodeAudioData(ab) : null)
+            .then(buf => { if (buf) sfxBufs[k] = buf; }).catch(() => {});
+        }
+      }
+      if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+    }
+    addEventListener('pointerdown', initAudio, { passive: true });
+    addEventListener('keydown', initAudio, { passive: true });
+    function playSfx(k, vol = 0.5, minGap = 0.04, pitchJitter = 0.06, baseRate = 1.0) {
+      if (!sfxOn || !actx || actx.state !== 'running') return;
+      const buf = sfxBufs[k]; if (!buf) return;
+      const now = actx.currentTime;
+      if (sfxLast[k] && now - sfxLast[k] < minGap) return;
+      sfxLast[k] = now;
+      const src = actx.createBufferSource(), g = actx.createGain();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.5, baseRate * (1 + (Math.random() * 2 - 1) * pitchJitter));
+      g.gain.value = vol;
+      src.connect(g); g.connect(actx.destination);
+      src.start(now);
+    }
+
     // ---- Realistic VFX helpers (curl-flow dust/embers, dynamic point lights, jagged arcs, spark streaks) ----
     const FX_PAL = {
       fx:  [1.0, 0.58, 0.14],
@@ -818,6 +855,7 @@
         while (ply.fAcc >= 1 / 14) {
           ply.fAcc -= 1 / 14;
           pBul.push({ x: ply.x + 1.5, y: ply.y + R(0.18), z: 0, vx: 95, vy: R(1.5), life: 1.0 });
+          playSfx('shot_ply', 0.22, 0.065, 0.07);
         }
       } else ply.fAcc = Math.min(ply.fAcc, 1 / 14);
 
@@ -858,6 +896,7 @@
               addLight(sx, ec.y, ec.z + 3, [8.5, 4.6, 1.4], 36, 0.65, 0.3);
               addRing(sx, ec.y, ec.z, 14, 0.42, [3.6, 2.1, 0.7], 0.2, 0.3);
               addFlash(sx, ec.y, ec.z, 220, 0.22, 'rgba(255,220,140,0.75)');
+              playSfx('l01_split', 0.85, 0.2, 0.04);
               shake = Math.max(shake, 0.75);
               ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; ec.splitY = 0; ec.expAcc = 0;
             }
@@ -876,6 +915,7 @@
               spawnArc(ex, ey, ec.z + 1.5, ec.x + R(4), ec.y + 1.5, ec.z + 1.5, [0.45, 0.96, 1.0], 0.12, 1.3);
               addLight(ex, ey, ec.z + 3, [1.6, 5.2, 7.2], 28, 0.42, 0.35);
               addFlash(ex, ey, ec.z, 120, 0.16, 'rgba(90,220,255,0.55)');
+              playSfx('hit_core', 0.45, 0.14, 0.12, 0.85);
             }
             if (ec.t >= 1.05) {
               for (let k = 0; k < 5; k++) spawnArc(ec.x + R(8), ec.y + R(3), ec.z + 2, ec.x + R(8), ec.y + R(3), ec.z + 2, [0.5, 0.96, 1.0], 0.16, 1.8);
@@ -883,6 +923,7 @@
               addLight(ec.x, ec.y, ec.z + 4, [2.4, 6.8, 9.2], 42, 0.7, 0.3);
               addRing(ec.x, ec.y, ec.z, 16, 0.45, [0.8, 3.2, 4.5], 0.5, 0.2);
               addFlash(ec.x, ec.y, ec.z, 260, 0.25, 'rgba(130,235,255,0.8)');
+              playSfx('break_armor', 0.7, 0.2, 0.05, 0.85);
               shake = Math.max(shake, 0.7); ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
             }
           } else {
@@ -899,10 +940,12 @@
               spawnCurlDust(ex, ey, ec.z, 16, 2.5, 7.5, [0.88, 0.42, 1.0]);
               addLight(ex, ey, ec.z + 3, [5.4, 1.8, 7.8], 30, 0.4, 0.35);
               addFlash(ex, ey, ec.z, ec.expStep === 3 ? 210 : 110, 0.18, 'rgba(200,120,255,0.65)');
+              playSfx('hit_core', 0.48, 0.12, 0.12, 0.8);
             }
             if (ec.t >= 1.15) {
               addLight(ec.x - 1, ec.y, ec.z + 3, [6.2, 2.6, 8.8], 38, 0.6, 0.25);
               addFlash(ec.x - 1, ec.y, ec.z, 220, 0.2, 'rgba(220,160,255,0.75)');
+              playSfx('break_armor', 0.72, 0.2, 0.05, 0.75);
               ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
             }
           }
@@ -934,6 +977,7 @@
               addRing(pF[0], pF[1], pF[2], 22, 0.55, [4.2, 2.6, 1.0], 0.15, 0.1);
               addRing(pA[0], pA[1], pA[2], 19, 0.50, [3.8, 1.8, 0.6], -0.2, 0.25);
               addFlash(pF[0], pF[1], pF[2], 420, 0.34, 'rgba(255,235,180,0.92)');
+              playSfx('l01_exp', 0.95, 0.2, 0.04);
               shake = 1.0; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
             }
           } else if (ec.id === 'L02') {
@@ -963,6 +1007,7 @@
               addRing(ec.x, ec.y, ec.z, 20, 0.65, [4.0, 2.2, 0.8], 0.7, -0.2);
               addDebris(ec.x, ec.y, ec.z, 44, 28, 0.45);
               addFlash(ec.x, ec.y, ec.z, 480, 0.38, 'rgba(180,245,255,0.95)');
+              playSfx('l02_emp', 0.95, 0.2, 0.04);
               shake = 1.05; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
             }
           } else {
@@ -991,6 +1036,7 @@
               addRing(ec.x, ec.y, ec.z, 24, 0.72, [1.5, 4.5, 5.5], -0.45, 0.35);
               addDebris(ec.x, ec.y, ec.z, 50, 30, 0.55);
               addFlash(ec.x, ec.y, ec.z, 560, 0.42, 'rgba(245,210,255,0.98)');
+              playSfx('l03_nova', 0.98, 0.2, 0.04);
               shake = 1.15; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
             }
           }
@@ -1031,6 +1077,7 @@
               const sp = R(wg.spread * D2R), ca = Math.cos(sp), sa = Math.sin(sp);
               const vx0 = dir[0]*ca - dir[1]*sa, vy0 = dir[0]*sa + dir[1]*ca;
               eBul.push({ k: 'gat', x: pos[0], y: pos[1], z: 0, vx: vx0 * wg.speed, vy: vy0 * wg.speed, life: 5.0 });
+              playSfx('shot_gat', 0.24, 0.08, 0.08);
             }
           } else { ec.gatAcc = 0; }
 
@@ -1054,6 +1101,7 @@
                   const Wm = enPose(ec, gpu), { pos, dir } = mzWorld(Wm, gpu.aa[(ec.mIdx++) % gpu.aa.length]);
                   const sp = R(wa.spread * D2R), ca = Math.cos(sp), sa = Math.sin(sp);
                   eBul.push({ k: 'aa', x: pos[0], y: pos[1], z: 0, vx: (dir[0]*ca - dir[1]*sa) * wa.speed, vy: (dir[0]*sa + dir[1]*ca) * wa.speed, life: 6.0 });
+                  playSfx('shot_ply', 0.18, 0.1, 0.08, 1.35);
                 }
               } else ec.aaAcc = 0;
             } else if (ec.aaCycleT >= actDur) { ec.aaCycleT = (ec.aaCycleT + dt) % totDur; }
@@ -1066,6 +1114,7 @@
             if (trig) {
               ec.mslCD = wm.cooldown;
               const Wm = enPose(ec, gpu);
+              playSfx('shot_msl', 0.55, 0.25, 0.06);
               for (let k = 0; k < wm.count; k++) {
                 const { pos } = mzWorld(Wm, gpu.msl[(ec.mIdx++) % gpu.msl.length]);
                 eBul.push({ k: 'msl', x: pos[0], y: pos[1], z: 0, vx: -10 - k * 3, vy: 9 + (k % 2) * 5, spd: wm.speed, age: 0, life: 6.0, tx: ply.x + R(wm.spread), ty: ply.y + R(wm.spread) });
@@ -1082,11 +1131,13 @@
               const baseA = w1.aimMode === 'sweep' ? Math.PI + Math.sin(ec.t * w1.turnRate * D2R) * 0.45 : Math.atan2(ply.y - pos[1], ply.x - pos[0]);
               const a = baseA + R(w1.spread * D2R);
               eBul.push({ k: 'gat', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w1.speed, vy: Math.sin(a) * w1.speed, life: 4.5 });
+              playSfx('shot_gat', 0.22, 0.09, 0.08, 1.15);
             }
           } else ec.gatAcc = 0;
           ec.mslCD = Math.max(0, ec.mslCD - dt);
           if (w2.enabled && ec.mslCD <= 0 && gpu.msl.length) {
             ec.mslCD = w2.cooldown;
+            playSfx('shot_msl', 0.55, 0.25, 0.06);
             for (let k = 0; k < w2.count; k++) {
               const { pos } = mzWorld(Wm, gpu.msl[(ec.mIdx++) % gpu.msl.length]);
               eBul.push({ k: 'msl', x: pos[0], y: pos[1], z: 0, vx: -11 - k * 3, vy: 9 + k * 2, spd: w2.speed, age: 0, life: 6.0, tx: ply.x + R(w2.spread), ty: ply.y + R(w2.spread) });
@@ -1102,6 +1153,7 @@
               const baseA = w1.aimMode === 'sweep' ? Math.PI + Math.sin(ec.t * w1.turnRate * D2R) * 0.5 : Math.atan2(ply.y - pos[1], ply.x - pos[0]);
               const a = baseA + R(w1.spread * D2R);
               eBul.push({ k: 'aa', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w1.speed, vy: Math.sin(a) * w1.speed, life: 5.0 });
+              playSfx('shot_gat', 0.2, 0.09, 0.08, 1.25);
             }
           } else ec.gatAcc = 0;
           ec.hvyCD = Math.max(0, ec.hvyCD - dt);
@@ -1111,6 +1163,7 @@
             const a = Math.atan2(ply.y - pos[1], ply.x - pos[0]) + R(w2.spread * D2R);
             eBul.push({ k: 'hvy', x: pos[0], y: pos[1], z: 0, vx: Math.cos(a) * w2.speed, vy: Math.sin(a) * w2.speed, life: 3.0 });
             addFx(pos[0], pos[1], 0, 'fxc', 8, 9);
+            playSfx('l03_nova', 0.65, 0.3, 0.04, 1.35);
           }
         }
       }
@@ -1160,12 +1213,15 @@
               const hx = ax + (b.x - ax) * res.t, hy = ay + (b.y - ay) * res.t;
               if (res.kind === 'armor') {
                 ec.armHp--; ec.armFlash = 1.0; addFx(hx, hy, ec.z + 2, 'fxc', 3, 7);
-                if (ec.armHp <= 0) { ec.armDead = true; ec.armFlash = 0; addFx(ec.x - 6, ec.y + 1.2, ec.z, 'fxc', 22, 14); }
+                playSfx('hit_armor', 0.34, 0.08, 0.08);
+                if (ec.armHp <= 0) { ec.armDead = true; ec.armFlash = 0; addFx(hx, hy, ec.z, 'fxc', 22, 14); playSfx('break_armor', 0.85, 0.2, 0.04); }
               } else if (res.kind === 'core') {
                 ec.coreHp--; ec.coreFlash = 1.0; addFx(hx, hy, ec.z + 2, 'fx', 4, 8);
-                if (ec.coreHp <= 0) { ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0; addFx(ec.x - 5.5, ec.y + 1.1, ec.z, 'fx', 20, 14); }
+                playSfx('hit_core', 0.42, 0.075, 0.08);
+                if (ec.coreHp <= 0) { ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0; addFx(hx, hy, ec.z, 'fx', 20, 14); playSfx('break_armor', 0.75, 0.2, 0.05, 0.9); }
               } else {
                 addFx(hx, hy, ec.z + 2, 'fxc', 2, 5);
+                playSfx('hit_armor', 0.16, 0.1, 0.12, 1.25);
               }
               break;
             }
@@ -1497,6 +1553,7 @@
 
     const autoBtn = document.getElementById('autoBtn');
     autoBtn.addEventListener('click', () => { autoFire = !autoFire; autoBtn.classList.toggle('on', autoFire); autoBtn.textContent = 'AUTO射撃: ' + (autoFire ? 'ON' : 'OFF'); });
+    document.getElementById('btnSfx').addEventListener('click', e => { initAudio(); sfxOn = !sfxOn; e.currentTarget.classList.toggle('on', sfxOn); e.currentTarget.textContent = sfxOn ? '🔊 音' : '🔇 音OFF'; });
     document.getElementById('btnArc').addEventListener('click', e => { showArc = !showArc; e.currentTarget.classList.toggle('on', showArc); });
     document.getElementById('btnHB').addEventListener('click', e => { showHB = !showHB; e.currentTarget.classList.toggle('on', showHB); });
     document.getElementById('btnAdd').addEventListener('click', () => spawnEnemy(document.getElementById('spawnSel').value));

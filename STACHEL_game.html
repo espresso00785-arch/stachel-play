@@ -37537,24 +37537,24 @@ function stepShots(dt) {
             if (hit.kind === 'armor') {
               ec.armHp--; ec.armFlash = 1.0;
               for (let n = 0; n < 3; n++) spawn(3, hp, [R(5) - s.v[0] * 0.03, 1 + Math.random() * 3, R(4)], 0.16, 0.05, 0.02);
-              addLight(hp, [0.4, 1.8, 3.0], 4.5); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 4 === 0) snd('tick', hp, { vol: 0.45 });
+              addLight(hp, [0.4, 1.8, 3.0], 4.5); BV.hitN = (BV.hitN || 0) + 1; hwPlaySfx('hit_armor', 0.34, 0.08, 0.08);
               if (ec.armHp <= 0) {
                 ec.armDead = true; ec.armFlash = 0;
-                const bp = [ec.x - 6.0, ec.y + 1.2, ec.z + 0.5];
-                explosion(bp, 1.45); shake = Math.max(shake, 0.48);
+                const bp = [hx, hy, ec.z + 0.5];
+                explosion(bp, 1.45); shake = Math.max(shake, 0.48); hwPlaySfx('break_armor', 0.85, 0.2, 0.04);
                 for (let n = 0; n < 18; n++) spawn(3, bp, [R(12) - 4, 2 + R(8), R(8)], 0.45 + Math.random() * 0.35, 0.1, 0.03);
               }
             } else if (hit.kind === 'core') {
               ec.coreHp--; ec.coreFlash = 1.0;
               for (let n = 0; n < 4; n++) spawn(3, hp, [R(6) - s.v[0] * 0.03, 1 + Math.random() * 4, R(4)], 0.22, 0.07, 0.03);
-              addLight(hp, [3.0, 1.4, 0.4], 5.0); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 3 === 0) snd('tick', hp, { vol: 0.55 });
+              addLight(hp, [3.0, 1.4, 0.4], 5.0); BV.hitN = (BV.hitN || 0) + 1; hwPlaySfx('hit_core', 0.42, 0.075, 0.08);
               if (ec.coreHp <= 0) {
                 ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0;
-                explosion([ec.x - 5.5, ec.y + 1.1, ec.z], 1.5); shake = Math.max(shake, 0.55);
+                explosion([hx, hy, ec.z], 1.5); shake = Math.max(shake, 0.55); hwPlaySfx('break_armor', 0.75, 0.2, 0.05, 0.9);
               }
             } else {
               for (let n = 0; n < 2; n++) spawn(3, hp, [R(5) - s.v[0] * 0.03, 1 + Math.random() * 3, R(4)], 0.14, 0.04, 0.02);
-              addLight(hp, [1.6, 1.9, 2.4], 3); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 5 === 0) snd('tick', hp, { vol: 0.35 });
+              addLight(hp, [1.6, 1.9, 2.4], 3); BV.hitN = (BV.hitN || 0) + 1; hwPlaySfx('hit_armor', 0.16, 0.1, 0.12, 1.25);
             }
             shots.splice(i, 1); continue;
           }
@@ -38085,6 +38085,35 @@ function hwEnemyInit() {
   HWS.ringGpu = hwUp({ P: new Float32Array(rP), N: new Float32Array(rN), C: new Float32Array(rC), U: new Float32Array(rU), I: new Uint32Array(rI) }, { col: [0, 0, 0], rough: 1, metal: 0, em: [1, 1, 1], opac: 0.9, map: null, emMap: null, vc: 0 });
   HWS.debris = []; HWS.rings = []; HWS.lights = []; HWS.curlDust = []; HWS.sparks = []; HWS.arcs = []; HWS.crackles = [];
 }
+const _hwSfx = { ctx: null, bufs: {}, last: {}, init: false };
+const _HW_SFX_FILES = {
+  shot_ply: 'sfx/shot_ply.mp3', shot_gat: 'sfx/shot_gat.mp3', shot_msl: 'sfx/shot_msl.mp3',
+  hit_armor: 'sfx/hit_armor.mp3', break_armor: 'sfx/break_armor.mp3', hit_core: 'sfx/hit_core.mp3',
+  l01_split: 'sfx/l01_split.mp3', l01_exp: 'sfx/l01_exp.mp3', l02_emp: 'sfx/l02_emp.mp3', l03_nova: 'sfx/l03_nova.mp3'
+};
+function _hwSfxInit() {
+  if (!_hwSfx.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    _hwSfx.ctx = new AC();
+    for (const [k, url] of Object.entries(_HW_SFX_FILES)) {
+      fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? _hwSfx.ctx.decodeAudioData(ab) : null)
+        .then(buf => { if (buf) _hwSfx.bufs[k] = buf; }).catch(() => {});
+    }
+  }
+  if (_hwSfx.ctx && _hwSfx.ctx.state === 'suspended') _hwSfx.ctx.resume().catch(() => {});
+}
+addEventListener('pointerdown', _hwSfxInit, { passive: true });
+addEventListener('keydown', _hwSfxInit, { passive: true });
+function hwPlaySfx(k, vol = 0.5, minGap = 0.05, pitchJitter = 0.06, baseRate = 1.0) {
+  if ((typeof SFX !== 'undefined' && !SFX.enabled) || !_hwSfx.ctx || _hwSfx.ctx.state !== 'running') return;
+  const buf = _hwSfx.bufs[k]; if (!buf) return;
+  const now = _hwSfx.ctx.currentTime;
+  if (_hwSfx.last[k] && now - _hwSfx.last[k] < minGap) return;
+  _hwSfx.last[k] = now;
+  const src = _hwSfx.ctx.createBufferSource(), g = _hwSfx.ctx.createGain();
+  src.buffer = buf; src.playbackRate.value = Math.max(0.5, baseRate * (1 + (Math.random() * 2 - 1) * pitchJitter));
+  g.gain.value = vol; src.connect(g); g.connect(_hwSfx.ctx.destination); src.start(now);
+}
 function hwSampleCurlFlow(x, y, z, t) {
   const f = 0.24, sx = x * f + t * 0.48, sy = y * f - t * 0.34, sz = z * f + t * 0.31;
   return [
@@ -38349,6 +38378,7 @@ function hwEnemyStep(s, dt) {
         hwSpawnCrackle(sp[0], sp[1], sp[2], 16, 4.0, [1.0, 0.9, 0.55]);
         hwSpawnCurlDust(sp[0], sp[1], sp[2], 42, 3.2, 9.0, [1.0, 0.52, 0.14]);
         hwSpawnArc(sp[0] - 2, sp[1] + 1.5, sp[2] + 1, sp[0] + 2, sp[1] - 1.5, sp[2] + 1, [1.0, 0.82, 0.42], 0.14, 1.1);
+        hwPlaySfx('l01_split', 0.85, 0.2, 0.04);
         ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; ec.splitY = 0; ec.expAcc = 0;
       }
     } else if (ec.id === 'L02') {
@@ -38378,6 +38408,7 @@ function hwEnemyStep(s, dt) {
         hwSpawnCurlDust(ec.x, ec.y, ec.z, 38, 4.5, 10, [0.35, 0.9, 1.0]);
         hwAddLight([ec.x, ec.y, ec.z + 4], [2.4, 6.8, 9.2], 44, 0.7, 0.3);
         hwSpawnRing(sp[0], sp[1], sp[2], 16, 0.45, [0.8, 3.2, 4.5], 0.5, 0.2);
+        hwPlaySfx('break_armor', 0.7, 0.2, 0.05, 0.85);
         shake = Math.max(shake, 0.65); glowBoost = 2.5;
         ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
       }
@@ -38403,6 +38434,7 @@ function hwEnemyStep(s, dt) {
         const sp = [ec.x - 1.0, ec.y, ec.z];
         flash.p = sp; flash.c = [4.5, 2.0, 6.5]; flash.t = 0.25;
         hwAddLight([sp[0], sp[1], sp[2] + 3], [6.2, 2.6, 8.8], 40, 0.6, 0.25);
+        hwPlaySfx('break_armor', 0.72, 0.2, 0.05, 0.75);
         ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
       }
     }
@@ -38441,6 +38473,7 @@ function hwEnemyStep(s, dt) {
         hwSpawnRing(pA[0], pA[1], pA[2], 19, 0.50, [3.8, 1.8, 0.6], -0.2, 0.25);
         hwSpawnDebris(pF[0], pF[1], pF[2], 22, 26, 0.5);
         hwSpawnDebris(pA[0], pA[1], pA[2], 20, 24, 0.45);
+        hwPlaySfx('l01_exp', 0.95, 0.2, 0.04);
         shake = Math.max(shake, 1.0); glowBoost = 2.8;
         HWS.en.cur = null; HWS.en.wait = 4.5;
       }
@@ -38475,6 +38508,7 @@ function hwEnemyStep(s, dt) {
         hwSpawnRing(cp[0], cp[1], cp[2], 28, 0.55, [1.2, 4.2, 5.5], 0.1, 0.1);
         hwSpawnRing(cp[0], cp[1], cp[2], 20, 0.65, [4.0, 2.2, 0.8], 0.7, -0.2);
         hwSpawnDebris(cp[0], cp[1], cp[2], 44, 28, 0.45);
+        hwPlaySfx('l02_emp', 0.95, 0.2, 0.04);
         shake = Math.max(shake, 1.05); glowBoost = 3.0;
         HWS.en.cur = null; HWS.en.wait = 4.5;
       }
@@ -38509,6 +38543,7 @@ function hwEnemyStep(s, dt) {
         hwSpawnRing(cp[0], cp[1], cp[2], 32, 0.58, [4.2, 1.8, 5.8], 0.12, 0.1);
         hwSpawnRing(cp[0], cp[1], cp[2], 24, 0.72, [1.5, 4.5, 5.5], -0.45, 0.35);
         hwSpawnDebris(cp[0], cp[1], cp[2], 50, 30, 0.55);
+        hwPlaySfx('l03_nova', 0.98, 0.2, 0.04);
         shake = Math.max(shake, 1.15); glowBoost = 3.2;
         HWS.en.cur = null; HWS.en.wait = 4.5;
       }
