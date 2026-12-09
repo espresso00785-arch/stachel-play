@@ -37531,10 +37531,10 @@ function stepShots(dt) {
         addLight(hp, [1.6, 1.9, 2.4], 3); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 5 === 0) snd('tick', hp, { vol: 0.35 }); shots.splice(i, 1); continue; }
       if (HWS.on && HWS.en && HWS.en.cur) { const ec = HWS.en.cur;
         if (ec.phase !== 'dying' && ec.phase !== 'split') {
-          const lx = b[0] - ec.x, ly = b[1] - ec.y;
-          if (Math.abs(lx) < 9.8 && Math.abs(ly) < 4.0) {
-            const hp = [b[0], b[1], ec.z + 2.0];
-            if (!ec.armDead && lx > -9.8 && lx < -3.0 && ly > -0.8 && ly < 3.2) {
+          const hit = hwEnHitTest(ec, a[0], a[1], b[0], b[1]);
+          if (hit) {
+            const hx = a[0] + (b[0] - a[0]) * hit.t, hy = a[1] + (b[1] - a[1]) * hit.t, hp = [hx, hy, ec.z + 2.0];
+            if (hit.kind === 'armor') {
               ec.armHp--; ec.armFlash = 1.0;
               for (let n = 0; n < 3; n++) spawn(3, hp, [R(5) - s.v[0] * 0.03, 1 + Math.random() * 3, R(4)], 0.16, 0.05, 0.02);
               addLight(hp, [0.4, 1.8, 3.0], 4.5); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 4 === 0) snd('tick', hp, { vol: 0.45 });
@@ -37544,7 +37544,7 @@ function stepShots(dt) {
                 explosion(bp, 1.45); shake = Math.max(shake, 0.48);
                 for (let n = 0; n < 18; n++) spawn(3, bp, [R(12) - 4, 2 + R(8), R(8)], 0.45 + Math.random() * 0.35, 0.1, 0.03);
               }
-            } else if (ec.armDead && ec.coreHp > 0 && lx > -8.5 && lx < -3.0 && ly > -0.6 && ly < 2.8) {
+            } else if (hit.kind === 'core') {
               ec.coreHp--; ec.coreFlash = 1.0;
               for (let n = 0; n < 4; n++) spawn(3, hp, [R(6) - s.v[0] * 0.03, 1 + Math.random() * 4, R(4)], 0.22, 0.07, 0.03);
               addLight(hp, [3.0, 1.4, 0.4], 5.0); BV.hitN = (BV.hitN || 0) + 1; if (BV.hitN % 3 === 0) snd('tick', hp, { vol: 0.55 });
@@ -37985,6 +37985,46 @@ function hwInit() {
   HWS.lights = [hwUp(LM.warm, lm([2.6, 1.35, 0.5])), hwUp(LM.red, lm([3.2, 0.35, 0.25]))];
   hwEnemyInit();
   HWS.gpu = { ms: Math.round(performance.now() - t0) }; return true; }
+// Simplified gameplay hitboxes (enemy-local XY): weak points use generous invisible boxes; fine surrounding parts pass bullets through; only major armor blocks shield bullets.
+const HW_HITBOXES = {
+  L01: {
+    armor:   { x0: -9.2, x1: -3.6, y0: 0.0, y1: 2.7 },
+    core:    { x0: -7.8, x1: -3.6, y0: 0.1, y1: 2.5 },
+    shields: [{ x0: -7.6, x1: 1.5, y0: -2.4, y1: -0.2 }, { x0: -3.2, x1: 8.8, y0: -1.8, y1: 2.0 }]
+  },
+  L02: {
+    armor:   { x0: -9.6, x1: -3.5, y0: -0.2, y1: 2.6 },
+    core:    { x0: -8.2, x1: -3.8, y0: 0.0, y1: 2.4 },
+    shields: [{ x0: -8.0, x1: 8.5, y0: -2.6, y1: -0.4 }, { x0: -3.2, x1: 9.5, y0: -0.4, y1: 2.8 }]
+  },
+  L03: {
+    armor:   { x0: -8.8, x1: -3.2, y0: -0.2, y1: 2.6 },
+    core:    { x0: -7.6, x1: -3.4, y0: 0.0, y1: 2.4 },
+    shields: [{ x0: -9.0, x1: 2.0, y0: -2.8, y1: -0.4 }, { x0: -3.0, x1: 8.8, y0: -2.0, y1: 2.4 }]
+  }
+};
+function _segBoxT(ax, ay, bx, by, box) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const clip = (d, o, mn, mx) => {
+    if (Math.abs(d) < 1e-8) return o >= mn && o <= mx;
+    let a = (mn - o) / d, b = (mx - o) / d; if (a > b) { const tmp = a; a = b; b = tmp; }
+    if (a > t0) t0 = a; if (b < t1) t1 = b;
+    return t0 <= t1;
+  };
+  return clip(dx, ax, box.x0, box.x1) && clip(dy, ay, box.y0, box.y1) ? t0 : 2;
+}
+function hwEnHitTest(ec, ax, ay, bx, by) {
+  const hb = HW_HITBOXES[ec.id] || HW_HITBOXES.L01;
+  const lx0 = ax - ec.x, ly0 = ay - ec.y, lx1 = bx - ec.x, ly1 = by - ec.y;
+  const wBox = ec.armDead ? hb.core : hb.armor;
+  const tWeak = _segBoxT(lx0, ly0, lx1, ly1, wBox);
+  let tShield = 2;
+  for (const sb of hb.shields) { const ts = _segBoxT(lx0, ly0, lx1, ly1, sb); if (ts < tShield) tShield = ts; }
+  if (tWeak <= 1 && tWeak <= tShield) return { kind: ec.armDead ? 'core' : 'armor', t: tWeak };
+  if (tShield <= 1) return { kind: 'shield', t: tShield };
+  return null;
+}
 function hwEnemyInit() {
   HWS.enGpu = {};
   if (typeof ENEMY_ASSETS === 'undefined') return;

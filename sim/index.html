@@ -171,6 +171,7 @@
     <button id="btnReset" class="btn" type="button">↻ リセット</button>
     <div class="spacer"></div>
     <button id="btnArc" class="btn on" type="button">👁 射角</button>
+    <button id="btnHB" class="btn on" type="button">📦 判定</button>
     <button id="btnTune" class="btn on" type="button">⚙ 挙動設定</button>
     <a class="btn" href="../STACHEL_game.html">🎮 本番</a>
   </div>
@@ -516,7 +517,45 @@
 
     // ---- Simulation state ----
     let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], stats, simT = 0, shake = 0;
-    let showArc = true, autoFire = true, manualFire = false, tapPlace = false, activeTab = 'L01', nextEid = 1;
+    let showArc = true, showHB = true, autoFire = true, manualFire = false, tapPlace = false, activeTab = 'L01', nextEid = 1;
+    const HITBOXES = {
+      L01: {
+        armor:   { x0: -9.2, x1: -3.6, y0: 0.0, y1: 2.7 },
+        core:    { x0: -7.8, x1: -3.6, y0: 0.1, y1: 2.5 },
+        shields: [{ x0: -7.6, x1: 1.5, y0: -2.4, y1: -0.2 }, { x0: -3.2, x1: 8.8, y0: -1.8, y1: 2.0 }]
+      },
+      L02: {
+        armor:   { x0: -9.6, x1: -3.5, y0: -0.2, y1: 2.6 },
+        core:    { x0: -8.2, x1: -3.8, y0: 0.0, y1: 2.4 },
+        shields: [{ x0: -8.0, x1: 8.5, y0: -2.6, y1: -0.4 }, { x0: -3.2, x1: 9.5, y0: -0.4, y1: 2.8 }]
+      },
+      L03: {
+        armor:   { x0: -8.8, x1: -3.2, y0: -0.2, y1: 2.6 },
+        core:    { x0: -7.6, x1: -3.4, y0: 0.0, y1: 2.4 },
+        shields: [{ x0: -9.0, x1: 2.0, y0: -2.8, y1: -0.4 }, { x0: -3.0, x1: 8.8, y0: -2.0, y1: 2.4 }]
+      }
+    };
+    function segBoxT(ax, ay, bx, by, box) {
+      let t0 = 0, t1 = 1;
+      const dx = bx - ax, dy = by - ay;
+      const clip = (d, o, mn, mx) => {
+        if (Math.abs(d) < 1e-8) return o >= mn && o <= mx;
+        let a = (mn - o) / d, b = (mx - o) / d; if (a > b) { const tmp = a; a = b; b = tmp; }
+        if (a > t0) t0 = a; if (b < t1) t1 = b;
+        return t0 <= t1;
+      };
+      return clip(dx, ax, box.x0, box.x1) && clip(dy, ay, box.y0, box.y1) ? t0 : 2;
+    }
+    function enHitTest(ec, ax, ay, bx, by) {
+      const hb = HITBOXES[ec.id] || HITBOXES.L01;
+      const lx0 = ax - ec.x, ly0 = ay - ec.y, lx1 = bx - ec.x, ly1 = by - ec.y;
+      const tWeak = segBoxT(lx0, ly0, lx1, ly1, ec.armDead ? hb.core : hb.armor);
+      let tShield = 2;
+      for (const sb of hb.shields) { const ts = segBoxT(lx0, ly0, lx1, ly1, sb); if (ts < tShield) tShield = ts; }
+      if (tWeak <= 1 && tWeak <= tShield) return { kind: ec.armDead ? 'core' : 'armor', t: tWeak };
+      if (tShield <= 1) return { kind: 'shield', t: tShield };
+      return null;
+    }
     const keys = {};
     addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); });
     addEventListener('keyup', e => { keys[e.code] = false; });
@@ -753,7 +792,7 @@
 
       // Player bullets
       for (let i = pBul.length - 1; i >= 0; i--) {
-        const b = pBul[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        const b = pBul[i], ax = b.x, ay = b.y; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
         let hit = false;
         for (let j = drones.length - 1; j >= 0; j--) {
           const d = drones[j];
@@ -767,16 +806,19 @@
         if (!hit) {
           for (const ec of enemies) {
             if (ec.phase === 'dying' || ec.phase === 'split') continue;
-            const lx = b.x - ec.x, ly = b.y - ec.y;
-            if (Math.abs(lx) < 9.8 && Math.abs(ly) < 4.0) {
+            const res = enHitTest(ec, ax, ay, b.x, b.y);
+            if (res) {
               hit = true;
-              if (!ec.armDead && lx > -9.8 && lx < -3.0 && ly > -0.8 && ly < 3.2) {
-                ec.armHp--; ec.armFlash = 1.0; addFx(b.x, b.y, ec.z + 2, 'fxc', 3, 7);
+              const hx = ax + (b.x - ax) * res.t, hy = ay + (b.y - ay) * res.t;
+              if (res.kind === 'armor') {
+                ec.armHp--; ec.armFlash = 1.0; addFx(hx, hy, ec.z + 2, 'fxc', 3, 7);
                 if (ec.armHp <= 0) { ec.armDead = true; ec.armFlash = 0; addFx(ec.x - 6, ec.y + 1.2, ec.z, 'fxc', 22, 14); }
-              } else if (ec.armDead && ec.coreHp > 0 && lx > -8.5 && lx < -3.0 && ly > -0.6 && ly < 2.8) {
-                ec.coreHp--; ec.coreFlash = 1.0; addFx(b.x, b.y, ec.z + 2, 'fx', 4, 8);
+              } else if (res.kind === 'core') {
+                ec.coreHp--; ec.coreFlash = 1.0; addFx(hx, hy, ec.z + 2, 'fx', 4, 8);
                 if (ec.coreHp <= 0) { ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0; addFx(ec.x - 5.5, ec.y + 1.1, ec.z, 'fx', 20, 14); }
-              } else addFx(b.x, b.y, ec.z + 2, 'fxc', 2, 5);
+              } else {
+                addFx(hx, hy, ec.z + 2, 'fxc', 2, 5);
+              }
               break;
             }
           }
@@ -916,6 +958,20 @@
           const [p1x, p1y] = project([ec.x, ec.y - PROFILES.L01.weapons.missile.deadZoneH, 0]);
           ov.fillStyle = 'rgba(239, 68, 68, 0.08)'; ov.fillRect(p0x, p0y, p1x - p0x, p1y - p0y);
         }
+        if (showHB) {
+          const hb = HITBOXES[ec.id] || HITBOXES.L01;
+          const drawBox = (box, stroke, fill, dash) => {
+            const [x0, y0] = project([ec.x + box.x0, ec.y + box.y1, ec.z]);
+            const [x1, y1] = project([ec.x + box.x1, ec.y + box.y0, ec.z]);
+            ov.save(); if (dash) ov.setLineDash(dash);
+            ov.fillStyle = fill; ov.fillRect(x0, y0, x1 - x0, y1 - y0);
+            ov.strokeStyle = stroke; ov.lineWidth = 1.6; ov.strokeRect(x0, y0, x1 - x0, y1 - y0);
+            ov.restore();
+          };
+          for (const sb of hb.shields) drawBox(sb, 'rgba(148,163,184,0.55)', 'rgba(100,116,139,0.12)', [4, 4]);
+          if (!ec.armDead) drawBox(hb.armor, 'rgba(56,189,248,0.85)', 'rgba(56,189,248,0.12)');
+          else drawBox(hb.core, 'rgba(250,204,21,0.95)', 'rgba(251,146,60,0.18)');
+        }
       }
     }
 
@@ -947,6 +1003,7 @@
     const autoBtn = document.getElementById('autoBtn');
     autoBtn.addEventListener('click', () => { autoFire = !autoFire; autoBtn.classList.toggle('on', autoFire); autoBtn.textContent = 'AUTO射撃: ' + (autoFire ? 'ON' : 'OFF'); });
     document.getElementById('btnArc').addEventListener('click', e => { showArc = !showArc; e.currentTarget.classList.toggle('on', showArc); });
+    document.getElementById('btnHB').addEventListener('click', e => { showHB = !showHB; e.currentTarget.classList.toggle('on', showHB); });
     document.getElementById('btnAdd').addEventListener('click', () => spawnEnemy(document.getElementById('spawnSel').value));
     document.getElementById('btnClear').addEventListener('click', () => { enemies = []; drones = []; eBul = []; renderDrawer(); });
     document.getElementById('btnReset').addEventListener('click', resetSim);
