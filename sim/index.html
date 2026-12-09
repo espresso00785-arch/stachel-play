@@ -169,6 +169,7 @@
     <button id="btnTapPlace" class="btn" type="button">🎯 タップ配置</button>
     <button id="btnClear" class="btn" type="button">🗑 全消去</button>
     <button id="btnReset" class="btn" type="button">↻ リセット</button>
+    <button id="btnKillTest" class="btn" style="border-color:rgba(248,113,113,0.65);color:#fca5a5" type="button">💥 撃破テスト</button>
     <div class="spacer"></div>
     <button id="btnArc" class="btn on" type="button">👁 射角</button>
     <button id="btnHB" class="btn on" type="button">📦 判定</button>
@@ -454,8 +455,19 @@
       hvy: mkBox(-2.2,-0.22,-0.22, 2.2,0.22,0.22, { col:[0.7,0.9,1], rough:0.2, metal:0, em:[2.5,2.8,3.6], opac:1 }),
       msl: mkBox(-0.7,-0.20,-0.20, 0.7,0.20,0.20, { col:[1,0.35,0.25], rough:0.3, metal:0.2, em:[2.8,0.7,0.3], opac:1 }),
       fx:  mkBox(-0.3,-0.3,-0.3, 0.3,0.3,0.3, { col:[1,0.6,0.2], rough:0.3, metal:0, em:[3.0,1.6,0.4], opac:1 }),
-      fxc: mkBox(-0.25,-0.25,-0.25, 0.25,0.25,0.25, { col:[0.3,0.8,1], rough:0.3, metal:0, em:[0.6,2.2,3.4], opac:1 })
+      fxc: mkBox(-0.25,-0.25,-0.25, 0.25,0.25,0.25, { col:[0.3,0.8,1], rough:0.3, metal:0, em:[0.6,2.2,3.4], opac:1 }),
+      fxv: mkBox(-0.28,-0.28,-0.28, 0.28,0.28,0.28, { col:[0.8,0.3,1], rough:0.3, metal:0, em:[2.8,0.8,3.6], opac:1 }),
+      smk: mkBox(-0.55,-0.55,-0.55, 0.55,0.55,0.55, { col:[0.12,0.12,0.14], rough:1, metal:0, em:[0,0,0], opac:0.75 })
     };
+    const mDebHot = { col:[0.25,0.12,0.05], rough:0.5, metal:0.3, em:[3.2,1.15,0.2], opac:1 };
+    const DEB_GPU = [mkBox(-0.65,-0.12,-0.45, 0.65,0.12,0.45, mDrB), mkBox(-0.45,-0.18,-0.35, 0.45,0.18,0.35, mDebHot)];
+    const rP=[], rN=[], rC=[], rU=[], rI=[], RN=28;
+    for (let i = 0; i < RN; i++) {
+      const a0 = i/RN*Math.PI*2, a1 = (i+1)/RN*Math.PI*2, c0=Math.cos(a0), s0=Math.sin(a0), c1=Math.cos(a1), s1=Math.sin(a1), k=rP.length/3;
+      for (const [x,y] of [[c0*0.82,s0*0.82],[c0,s0],[c1,s1],[c1*0.82,s1*0.82]]) { rP.push(x,y,0); rN.push(0,0,1); rC.push(0,0,1); rU.push(0,0); }
+      rI.push(k,k+1,k+2, k,k+2,k+3);
+    }
+    const RING_GPU = upMesh({ P:new Float32Array(rP), N:new Float32Array(rN), C:new Float32Array(rC), U:new Float32Array(rU), I:new Uint32Array(rI) }, { col:[0,0,0], rough:1, metal:0, em:[1,1,1], opac:0.9 });
 
     // ---- Camera & projection ----
     let W = 0, H = 0, dpr = 1, VP = null, CAM_EYE = [-14, 13.5, 62], CAM_TGT = [-14, 13.0, 0], FOV = 30 * D2R;
@@ -489,20 +501,20 @@
       return [cp,sp,0,0, -sp*cr,cp*cr,sr,0, sp*sr,-cp*sr,cr,0, ec.x,ec.y,ec.z,1];
     }
     function enPose(ec, gpu) {
-      const Wm = new Map(), rootM = enMat(ec);
+      const Wm = new Map(), rootM = enMat(ec), crit = ec.phase === 'dying' || ec.phase === 'split';
       for (const nd of gpu.nodes) {
         const pm = nd.parent ? Wm.get(nd.parent) : rootM;
         let anim = null;
-        if (ec.phase === 'split' && nd.id === 'section_fore') anim = mul(tM(-ec.splitD, -ec.splitD * 0.22, 0), rZ(ec.splitA));
-        else if (ec.phase === 'split' && nd.id === 'section_aft') anim = mul(tM(ec.splitD * 1.15, -ec.splitD * 0.3, 0), rZ(-ec.splitA * 1.2));
+        if (ec.phase === 'split' && nd.id === 'section_fore') anim = mul(tM(-ec.splitD, -ec.splitD * 0.35 - ec.splitY, 0), rZ(ec.splitA));
+        else if (ec.phase === 'split' && nd.id === 'section_aft') anim = mul(tM(ec.splitD * 1.15, -ec.splitD * 0.45 - ec.splitY * 1.1, 0), rZ(-ec.splitA * 1.35));
         else if (nd.id === 'gatling_hinge_yaw') anim = rY(ec.gatYaw || 0);
         else if (nd.id === 'gatling_hinge_pitch') anim = rZ(ec.gatPitch || 0);
         else if (nd.id === 'gatling_barrel_cluster') anim = rX(ec.gatSpin || 0);
         else if (nd.id === 'aa_turret_yaw') anim = rY(ec.aaYaw || 0);
         else if (nd.id === 'aa_turret_pitch') anim = rZ(ec.aaPitch || 0);
-        else if (nd.tilt) anim = rZ(ec.rotorTilt || 0);
-        else if (nd.spin) { const a = ec.spinT * nd.spin.speed; anim = nd.spin.axis === 'x' ? rX(a) : nd.spin.axis === 'z' ? rZ(a) : rY(a); }
-        else if (nd.floatPhase !== null) anim = tM(0, Math.sin(ec.spinT * 2.2 + nd.floatPhase) * 0.28, 0);
+        else if (nd.tilt) anim = rZ((ec.rotorTilt || 0) + (crit ? Math.sin(ec.spinT * 28 + nd.id.length) * 0.35 : 0));
+        else if (nd.spin) { const a = ec.spinT * nd.spin.speed * (crit && ec.id === 'L03' ? 3.5 : 1); anim = nd.spin.axis === 'x' ? rX(a) : nd.spin.axis === 'z' ? rZ(a) : rY(a); }
+        else if (nd.floatPhase !== null) anim = tM(0, Math.sin(ec.spinT * (crit ? 16 : 2.2) + nd.floatPhase) * (crit ? 0.85 : 0.28), 0);
         Wm.set(nd.id, anim ? mul(pm, mul(nd.M0, anim)) : mul(pm, nd.M0));
       }
       return Wm;
@@ -516,7 +528,7 @@
     }
 
     // ---- Simulation state ----
-    let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], stats, simT = 0, shake = 0;
+    let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], debris = [], rings = [], flashes = [], stats, simT = 0, shake = 0;
     let showArc = true, showHB = true, autoFire = true, manualFire = false, tapPlace = false, activeTab = 'L01', nextEid = 1;
     const HITBOXES = {
       L01: {
@@ -578,20 +590,20 @@
       enemies.push({
         eid: nextEid++, id, phase: 'hover', t: 0, spinT: 0,
         x: x0, y: y0, z: -1.5 - (enemies.length % 2) * 1.5, hx: x0, hy: y0,
-        pitch: 0, roll: 0, rotorTilt: 0,
+        pitch: 0, roll: 0, vy: 0, rotorTilt: 0,
         gatYaw: 0, gatPitch: 0.25, gatSpin: 0, gatSweepDir: 1, gatAcc: 0,
         aaYaw: 0, aaPitch: -0.18, aaCycleT: 0, aaAcc: 0,
         mslCD: 2.5, hvyCD: 2.5, mIdx: 0,
         armHp: Math.round(pr.armSec * 14), armMax: Math.round(pr.armSec * 14), armDead: false, armFlash: 0,
         coreHp: Math.round(pr.coreSec * 14), coreMax: Math.round(pr.coreSec * 14), coreFlash: 0,
-        splitD: 0, splitA: 0, expAcc: 0
+        splitD: 0, splitA: 0, splitY: 0, expAcc: 0, expStep: 0, overEm: null
       });
       renderDrawer();
     }
 
     function resetSim() {
       ply = { x: -28, y: 12.5, fAcc: 0, inv: 0 };
-      enemies = []; drones = []; pBul = []; eBul = []; fx = [];
+      enemies = []; drones = []; pBul = []; eBul = []; fx = []; debris = []; rings = []; flashes = [];
       stats = { hit: 0, kill: 0, drWait: 2.5 };
       spawnEnemy('L01', 2.5, 13.0);
     }
@@ -601,7 +613,24 @@
         const a = Math.random() * Math.PI * 2, s = (0.3 + Math.random()) * spd;
         fx.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: R(s * 0.5), t: 0, max: 0.25 + Math.random() * 0.35, k: colKey, sc: 0.6 + Math.random() * 0.9 });
       }
-      shake = Math.max(shake, Math.min(0.8, n * 0.015));
+      shake = Math.max(shake, Math.min(1.0, n * 0.018));
+    }
+    function addDebris(x, y, z, count, spd, hotRatio = 0.4) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, elev = (Math.random() - 0.35) * Math.PI * 0.85, sp = (0.35 + Math.random() * 0.85) * spd;
+        debris.push({
+          x: x + R(1.8), y: y + R(1.2), z: z + R(1.2),
+          vx: Math.cos(a)*Math.cos(elev)*sp - 4, vy: Math.sin(elev)*sp + 4, vz: Math.sin(a)*Math.cos(elev)*sp,
+          rx: Math.random()*6, ry: Math.random()*6, rz: Math.random()*6, vrx: R(9), vry: R(9), vrz: R(9),
+          sc: 0.5 + Math.random()*1.15, hot: Math.random() < hotRatio ? 1 : 0, t: 0, max: 1.4 + Math.random()*1.3, smT: 0
+        });
+      }
+    }
+    function addRing(x, y, z, rMax, dur, col, tiltX = 0, tiltY = 0) {
+      rings.push({ x, y, z, rMax, dur, col, tiltX, tiltY, t: 0 });
+    }
+    function addFlash(x, y, z, rad, dur, col) {
+      flashes.push({ x, y, z, rad, dur, col, t: 0 });
     }
 
     // ---- Step simulation ----
@@ -632,19 +661,104 @@
         ec.t += dt; ec.spinT += dt;
         ec.armFlash = Math.max(0, ec.armFlash - dt * 22.0);
         ec.coreFlash = Math.max(0, ec.coreFlash - dt * 22.0);
+        ec.overEm = null;
         const prevX = ec.x;
 
         if (ec.phase === 'dying') {
-          ec.expAcc -= dt;
-          if (ec.expAcc <= 0) { ec.expAcc = 0.11; addFx(ec.x + R(7), ec.y + R(2.5), ec.z + 1, 'fx', 10, 12); }
-          if (ec.t >= 0.65) { addFx(ec.x + 1.5, ec.y, ec.z, 'fx', 22, 16); ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; }
+          if (ec.id === 'L01') {
+            ec.vy -= 4.5 * dt; ec.y += ec.vy * dt;
+            ec.pitch += (0.22 - ec.pitch) * Math.min(1, dt * 1.8) + Math.sin(ec.t * 26) * 0.014;
+            ec.roll += Math.cos(ec.t * 21) * 0.035;
+            const p = 0.5 + 0.5 * Math.sin(ec.t * 28); ec.overEm = [0.6*p, 0.22*p, 0.05*p];
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.09;
+              const ex = ec.x - 4.5 + (ec.expStep++ % 7) * 1.8 + R(0.8), ey = ec.y + R(2.2);
+              addFx(ex, ey, ec.z + 1, 'fx', 10, 13); addDebris(ex, ey, ec.z, 4, 15, 0.45); addFlash(ex, ey, ec.z, 90, 0.14, 'rgba(255,190,80,0.45)');
+            }
+            if (ec.t >= 0.85) {
+              addFx(ec.x + 1.5, ec.y, ec.z, 'fx', 26, 18); addDebris(ec.x + 1.5, ec.y, ec.z, 16, 20, 0.5);
+              addRing(ec.x + 1.5, ec.y, ec.z, 14, 0.42, [3.6, 2.1, 0.7], 0.2, 0.3);
+              addFlash(ec.x + 1.5, ec.y, ec.z, 220, 0.22, 'rgba(255,220,140,0.75)');
+              shake = Math.max(shake, 0.75);
+              ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; ec.splitY = 0; ec.expAcc = 0;
+            }
+          } else if (ec.id === 'L02') {
+            ec.y += (ec.t < 0.45 ? 2.4 : -2.8) * dt; ec.roll += Math.sin(ec.t * 24) * 0.045; ec.pitch += Math.cos(ec.t * 16) * 0.018;
+            const fl = 0.4 + 0.6 * Math.abs(Math.sin(ec.t * 32)); ec.overEm = [0.12*fl, 0.65*fl, 1.25*fl];
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.16;
+              const bx = -5.5 + (ec.expStep++ % 5) * 2.8, ex = ec.x + bx, ey = ec.y - 1.6;
+              addFx(ex, ey, ec.z + 1, 'fxc', 12, 14); addFx(ex, ey, ec.z + 1, 'fx', 8, 12);
+              addDebris(ex, ey, ec.z, 5, 16, 0.35); addFlash(ex, ey, ec.z, 120, 0.16, 'rgba(90,220,255,0.55)');
+            }
+            if (ec.t >= 1.05) {
+              addRing(ec.x, ec.y, ec.z, 16, 0.45, [0.8, 3.2, 4.5], 0.5, 0.2);
+              addFlash(ec.x, ec.y, ec.z, 260, 0.25, 'rgba(130,235,255,0.8)');
+              shake = Math.max(shake, 0.7); ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
+            }
+          } else {
+            ec.roll += Math.sin(ec.t * 30) * 0.035; ec.pitch += (0.14 - ec.pitch) * Math.min(1, dt * 1.5);
+            const fl = 0.35 + 0.65 * Math.abs(Math.sin(ec.t * 36)); ec.overEm = [0.85*fl, 0.22*fl, 1.35*fl];
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.13;
+              const ex = ec.expStep++ === 2 ? ec.x - 11.5 : ec.x + R(7.5), ey = ec.expStep === 3 ? ec.y - 0.5 : ec.y + R(2.4);
+              addFx(ex, ey, ec.z + 1, 'fxv', 12, 15); addDebris(ex, ey, ec.z, 4, 15, 0.4);
+              addFlash(ex, ey, ec.z, ec.expStep === 3 ? 210 : 110, 0.18, 'rgba(200,120,255,0.65)');
+            }
+            if (ec.t >= 1.15) {
+              addFlash(ec.x - 1, ec.y, ec.z, 220, 0.2, 'rgba(220,160,255,0.75)');
+              ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
+            }
+          }
           continue;
         }
         if (ec.phase === 'split') {
-          ec.splitD += dt * 4.2; ec.splitA += dt * 0.36;
-          if (ec.t >= 1.0) {
-            for (const ox of [-6, -2, 1.5, 5, 8]) addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 16, 18);
-            enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
+          if (ec.id === 'L01') {
+            ec.splitD += dt * 4.6; ec.splitA += dt * 0.48; ec.splitY += dt * ec.t * 5.5;
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) { ec.expAcc = 0.07; addFx(ec.x + 1.5 + R(3), ec.y - ec.splitY + R(1.5), ec.z, 'smk', 3, 5); addFx(ec.x + 1.5 + R(2), ec.y - ec.splitY, ec.z, 'fx', 4, 10); }
+            if (ec.t >= 1.0) {
+              const pF = [ec.x - 3.5 - ec.splitD, ec.y - ec.splitY - 1.0, ec.z], pA = [ec.x + 5.0 + ec.splitD * 1.1, ec.y - ec.splitY - 1.4, ec.z];
+              for (const ep of [pF, pA]) { addFx(ep[0], ep[1], ep[2], 'fx', 24, 22); addFx(ep[0], ep[1], ep[2], 'smk', 10, 8); addDebris(ep[0], ep[1], ep[2], 21, 25, 0.5); }
+              addRing(pF[0], pF[1], pF[2], 22, 0.55, [4.2, 2.6, 1.0], 0.15, 0.1);
+              addRing(pA[0], pA[1], pA[2], 19, 0.50, [3.8, 1.8, 0.6], -0.2, 0.25);
+              addFlash(pF[0], pF[1], pF[2], 420, 0.34, 'rgba(255,235,180,0.92)');
+              shake = 1.0; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
+            }
+          } else if (ec.id === 'L02') {
+            ec.vy -= 9.5 * dt; ec.y += ec.vy * dt; ec.pitch += 0.38 * dt; ec.roll -= 0.45 * dt;
+            const fl = 0.6 + 0.9 * (ec.t / 0.9); ec.overEm = [0.25*fl, 1.05*fl, 1.85*fl];
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) { ec.expAcc = 0.09; addDebris(ec.x + R(6), ec.y + R(2), ec.z, 3, 14, 0.3); addFx(ec.x + R(6), ec.y + R(2), ec.z, 'fxc', 5, 11); }
+            if (ec.t >= 0.9) {
+              for (const ox of [-6.5, -2, 2.5, 7]) { addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 16, 20); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxc', 10, 22); }
+              addRing(ec.x, ec.y, ec.z, 28, 0.55, [1.2, 4.2, 5.5], 0.1, 0.1);
+              addRing(ec.x, ec.y, ec.z, 20, 0.65, [4.0, 2.2, 0.8], 0.7, -0.2);
+              addDebris(ec.x, ec.y, ec.z, 44, 28, 0.45);
+              addFlash(ec.x, ec.y, ec.z, 480, 0.38, 'rgba(180,245,255,0.95)');
+              shake = 1.05; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
+            }
+          } else {
+            ec.y -= 2.2 * dt; ec.pitch += 0.24 * dt; ec.roll += 0.2 * dt;
+            const k = ec.t / 0.75; ec.overEm = [1.4*k + 0.4, 0.65*k + 0.15, 2.2*k + 0.6];
+            ec.expAcc -= dt;
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.04;
+              const a = Math.random() * Math.PI * 2, rad = 9 + Math.random() * 7;
+              const sx = ec.x + Math.cos(a) * rad, sy = ec.y + Math.sin(a) * rad * 0.6;
+              fx.push({ x: sx, y: sy, z: ec.z + R(3), vx: (ec.x - sx) * 2.5, vy: (ec.y - sy) * 2.5, vz: 0, t: 0, max: 0.4, k: 'fxv', sc: 0.9 });
+            }
+            if (ec.t >= 0.75) {
+              for (const ox of [-7.5, -3, 0, 3.5, 7.5]) { addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxv', 16, 24); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 14, 22); }
+              addRing(ec.x, ec.y, ec.z, 32, 0.58, [4.2, 1.8, 5.8], 0.12, 0.1);
+              addRing(ec.x, ec.y, ec.z, 24, 0.72, [1.5, 4.5, 5.5], -0.45, 0.35);
+              addDebris(ec.x, ec.y, ec.z, 50, 30, 0.55);
+              addFlash(ec.x, ec.y, ec.z, 560, 0.42, 'rgba(245,210,255,0.98)');
+              shake = 1.15; enemies.splice(ei, 1); stats.kill++; renderDrawer(); continue;
+            }
           }
           continue;
         }
@@ -851,6 +965,17 @@
         const f = fx[i]; f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vy -= 12 * dt;
         if (f.t >= f.max) fx.splice(i, 1);
       }
+      for (let i = debris.length - 1; i >= 0; i--) {
+        const d = debris[i]; d.t += dt;
+        d.vy -= 17 * dt; d.vx *= Math.exp(-0.35 * dt); d.vz *= Math.exp(-0.35 * dt);
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+        d.rx += d.vrx * dt; d.ry += d.vry * dt; d.rz += d.vrz * dt;
+        d.smT += dt;
+        if (d.smT > 0.08 && d.t < d.max * 0.75) { d.smT = 0; fx.push({ x: d.x, y: d.y, z: d.z, vx: R(1), vy: 1.5, vz: R(1), t: 0, max: 0.35, k: d.hot ? 'fx' : 'smk', sc: 0.65 }); }
+        if (d.t >= d.max || d.y < -15) debris.splice(i, 1);
+      }
+      for (let i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t >= rings[i].dur) rings.splice(i, 1); }
+      for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].t += dt; if (flashes[i].t >= flashes[i].dur) flashes.splice(i, 1); }
     }
 
     // ---- Render WebGL2 + 2D HUD overlay ----
@@ -910,15 +1035,24 @@
             if ((nd.id === 'cut_fore' || nd.id === 'cut_aft') && ec.phase !== 'split') continue;
             const fl = nd.id === 'armor_front' && ec.armFlash > 0.01 ? ec.armFlash : 0;
             const cfl = nd.id === 'core' && ec.coreFlash > 0.01 ? ec.coreFlash : 0;
+            const ovm = ec.overEm;
             if (fl) gl.uniform3fv(u.uEm, [0.08*fl, 0.44*fl, 0.92*fl]);
             else if (cfl) gl.uniform3fv(u.uEm, [0.96*cfl, 0.28*cfl, 0.08*cfl]);
+            else if (ovm) gl.uniform3fv(u.uEm, ovm);
             const M = Wm.get(nd.id);
             for (const g of nd.parts) if (((g.m.opac ?? 1) < 0.999) === alpha) drawOne(g, M);
-            if (fl || cfl) gl.uniform3fv(u.uEm, [0, 0, 0]);
+            if (fl || cfl || ovm) gl.uniform3fv(u.uEm, [0, 0, 0]);
           }
         }
       };
       drawEnemies(false);
+
+      // 3D Tumbling Debris
+      for (const d of debris) {
+        const s0 = d.sc * Math.min(1, (1 - d.t / d.max) * 2.2);
+        const R0 = mul(rZ(d.rz), mul(rY(d.ry), rX(d.rx)));
+        drawOne(DEB_GPU[d.hot], mul(tM(d.x, d.y, d.z), mul(R0, [s0,0,0,0, 0,s0,0,0, 0,0,s0,0, 0,0,0,1])));
+      }
 
       // 3D Bullets & FX
       for (const b of pBul) drawOne(BUL_GPU.ply, tM(b.x, b.y, 0));
@@ -933,10 +1067,24 @@
 
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       drawEnemies(true);
+      for (const r of rings) {
+        const k = r.t / r.dur, sc = 1.0 + (r.rMax - 1.0) * (1 - Math.pow(1 - k, 3)), a = (1 - k) * (1 - k);
+        RING_GPU.m.em = r.col.map(v => v * a); RING_GPU.m.opac = 0.85 * a;
+        drawOne(RING_GPU, mul(tM(r.x, r.y, r.z), mul(mul(rY(r.tiltY), rX(r.tiltX)), [sc,0,0,0, 0,sc,0,0, 0,0,sc,0, 0,0,0,1])));
+      }
       gl.depthMask(true); gl.disable(gl.BLEND);
 
-      // 2D Overlay HUD (HP bars, missile CD, firing arc guides)
+      // 2D Overlay HUD (HP bars, missile CD, firing arc guides, radial blast flashes)
       ov.clearRect(0, 0, W, H);
+      for (const f of flashes) {
+        const k = f.t / f.dur, a = Math.pow(1 - k, 1.8), [fx0, fy0] = project([f.x, f.y, f.z]);
+        const rad = f.rad * (0.5 + k * 0.9);
+        const g = ov.createRadialGradient(fx0, fy0, 0, fx0, fy0, rad);
+        g.addColorStop(0, f.col); g.addColorStop(0.35, f.col.replace(/[\d.]+\)$/, (0.45 * a).toFixed(2) + ')')); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ov.save(); ov.globalAlpha = a; ov.globalCompositeOperation = 'lighter';
+        ov.fillStyle = g; ov.beginPath(); ov.arc(fx0, fy0, rad, 0, Math.PI * 2); ov.fill();
+        ov.restore();
+      }
       for (const ec of enemies) {
         if (ec.phase === 'dying' || ec.phase === 'split') continue;
         const [bx, by] = project([ec.x - 5, ec.y + 4.8, ec.z]);
@@ -1007,6 +1155,10 @@
     document.getElementById('btnAdd').addEventListener('click', () => spawnEnemy(document.getElementById('spawnSel').value));
     document.getElementById('btnClear').addEventListener('click', () => { enemies = []; drones = []; eBul = []; renderDrawer(); });
     document.getElementById('btnReset').addEventListener('click', resetSim);
+    document.getElementById('btnKillTest').addEventListener('click', () => {
+      if (!enemies.length) spawnEnemy(document.getElementById('spawnSel').value === 'DRONE' ? 'L01' : document.getElementById('spawnSel').value);
+      for (const ec of enemies) if (ec.phase !== 'dying' && ec.phase !== 'split') { ec.armDead = true; ec.coreHp = 0; ec.phase = 'dying'; ec.t = 0; ec.expAcc = 0; ec.expStep = 0; }
+    });
     document.getElementById('btnTapPlace').addEventListener('click', e => {
       tapPlace = !tapPlace;
       e.currentTarget.classList.toggle('on', tapPlace);
