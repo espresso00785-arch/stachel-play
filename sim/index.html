@@ -591,8 +591,8 @@
       for (let ei = enemies.length - 1; ei >= 0; ei--) {
         const ec = enemies[ei], gpu = UNITS[ec.id], pr = PROFILES[ec.id];
         ec.t += dt; ec.spinT += dt;
-        ec.armFlash = Math.max(0, ec.armFlash - dt * 5.5);
-        ec.coreFlash = Math.max(0, ec.coreFlash - dt * 6.0);
+        ec.armFlash = Math.max(0, ec.armFlash - dt * 22.0);
+        ec.coreFlash = Math.max(0, ec.coreFlash - dt * 22.0);
         const prevX = ec.x;
 
         if (ec.phase === 'dying') {
@@ -868,8 +868,8 @@
             if ((nd.id === 'cut_fore' || nd.id === 'cut_aft') && ec.phase !== 'split') continue;
             const fl = nd.id === 'armor_front' && ec.armFlash > 0.01 ? ec.armFlash : 0;
             const cfl = nd.id === 'core' && ec.coreFlash > 0.01 ? ec.coreFlash : 0;
-            if (fl) gl.uniform3fv(u.uEm, [0.10*fl, 0.55*fl, 1.15*fl]);
-            else if (cfl) gl.uniform3fv(u.uEm, [1.2*cfl, 0.35*cfl, 0.1*cfl]);
+            if (fl) gl.uniform3fv(u.uEm, [0.08*fl, 0.44*fl, 0.92*fl]);
+            else if (cfl) gl.uniform3fv(u.uEm, [0.96*cfl, 0.28*cfl, 0.08*cfl]);
             const M = Wm.get(nd.id);
             for (const g of nd.parts) if (((g.m.opac ?? 1) < 0.999) === alpha) drawOne(g, M);
             if (fl || cfl) gl.uniform3fv(u.uEm, [0, 0, 0]);
