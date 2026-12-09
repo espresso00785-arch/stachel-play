@@ -336,6 +336,7 @@
     in vec3 vW, vN, vC; in vec2 vUV;
     uniform vec3 uCol, uSEm, uEm, uCam, uSun;
     uniform float uRough, uMetal, uOpac, uMapOn, uEmMapOn, uTime;
+    uniform vec3 uLP[8], uLC[8]; uniform float uLR[8]; uniform int uLN;
     uniform sampler2D uT0, uT1;
     out vec4 o;
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
@@ -354,7 +355,22 @@
       vec3 rimL = normalize(vec3(-0.6, -0.3, 0.7));
       vec3 fill = diff * vec3(0.22, 0.28, 0.42) * max(dot(N, rimL), 0.0);
       vec3 hemi = mix(vec3(0.06, 0.07, 0.11), vec3(0.24, 0.30, 0.42), N.y * 0.5 + 0.5);
-      vec3 col = key + fill + diff * hemi + uEm;
+      vec3 dyn = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        if (i >= uLN) break;
+        vec3 lp = uLP[i] - vW;
+        float dl = max(length(lp), 0.15);
+        vec3 l = lp / dl;
+        float w = clamp(1.0 - dl * dl / (uLR[i] * uLR[i]), 0.0, 1.0);
+        w *= w;
+        float nl2 = max(dot(N, l), 0.0);
+        vec3 h2 = normalize(l + V);
+        float nh2 = max(dot(N, h2), 0.0);
+        float d2 = nh2 * nh2 * (a2 - 1.0) + 1.0;
+        float sp2 = (a2 / (3.14159 * d2 * d2)) * 0.35;
+        dyn += (diff + F0 * sp2) * uLC[i] * (nl2 * w * 1.45 + w * 0.12);
+      }
+      vec3 col = key + fill + diff * hemi + dyn + uEm;
       if (dot(uSEm, uSEm) > 0.0) {
         float k = vC.z;
         if (vC.x > 0.5 && vC.x < 1.5) k = 0.4 + 2.5 * (0.5 + 0.5 * sin(uTime * 3.5 + vC.y));
@@ -366,13 +382,78 @@
       o = vec4(pow(aces(col * 1.45), vec3(1.0 / 2.2)), alpha);
     }`;
 
-    function mkProg(vs, fs) {
+    function mkProg(vs, fs, uNames) {
       const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; };
       const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-      const u = {}; for (const k of ['uVP','uM','uCol','uSEm','uEm','uCam','uSun','uRough','uMetal','uOpac','uMapOn','uEmMapOn','uTime','uT0','uT1']) u[k] = gl.getUniformLocation(p, k);
+      const u = {}; for (const k of uNames) u[k] = gl.getUniformLocation(p, k);
       return { p, u };
     }
-    const PM = mkProg(VS, FS);
+    const PM = mkProg(VS, FS, ['uVP','uM','uCol','uSEm','uEm','uCam','uSun','uRough','uMetal','uOpac','uMapOn','uEmMapOn','uTime','uT0','uT1','uLP[0]','uLC[0]','uLR[0]','uLN']);
+
+    // Soft billboard point-sprite VFX shader (fireballs, smoke wisps, swirling curl-dust & crackle embers)
+    const PVFX = mkProg(`#version 300 es
+    layout(location=0) in vec3 aP; layout(location=1) in vec4 aC; layout(location=2) in float aS; layout(location=3) in float aM;
+    uniform mat4 uVP; uniform float uH;
+    out vec4 vC; out float vM;
+    void main() {
+      vec4 clip = uVP * vec4(aP, 1.0);
+      gl_Position = clip;
+      gl_PointSize = clamp(aS * uH / max(clip.w, 1.0), 1.5, 140.0);
+      vC = aC; vM = aM;
+    }`, `#version 300 es
+    precision highp float;
+    in vec4 vC; in float vM;
+    out vec4 o;
+    void main() {
+      vec2 uv = gl_PointCoord * 2.0 - 1.0;
+      float r2 = dot(uv, uv);
+      if (r2 > 1.0) discard;
+      float r = sqrt(r2);
+      if (vM < 0.5) {
+        // Hot radial fireball / glowing ember with white-hot center
+        float g = exp(-r2 * 4.2);
+        float core = exp(-r2 * 14.0);
+        vec3 col = vC.rgb * g + vec3(1.0, 0.96, 0.88) * core * 0.85;
+        o = vec4(col * vC.a, g * vC.a);
+      } else if (vM < 1.5) {
+        // Soft billowing smoke / dust wisp
+        float a = (1.0 - r2); a = a * a * vC.a;
+        o = vec4(vC.rgb, a);
+      } else {
+        // Sharp crackle micro-spark star
+        float star = exp(-r * 5.0) + 0.45 * exp(-abs(uv.x) * 14.0 - r * 3.0) + 0.45 * exp(-abs(uv.y) * 14.0 - r * 3.0);
+        o = vec4(vC.rgb * star * vC.a, min(1.0, star) * vC.a);
+      }
+    }`, ['uVP', 'uH']);
+
+    // 3D jagged electrical arcs + velocity-stretched spark streaks shader
+    const PLINE = mkProg(`#version 300 es
+    layout(location=0) in vec3 aP; layout(location=1) in vec4 aC;
+    uniform mat4 uVP;
+    out vec4 vC;
+    void main() { gl_Position = uVP * vec4(aP, 1.0); vC = aC; }`, `#version 300 es
+    precision highp float;
+    in vec4 vC; out vec4 o;
+    void main() { o = vec4(vC.rgb * vC.a, vC.a); }`, ['uVP']);
+
+    // Dynamic GPU buffers for PVFX & PLINE (1 draw call each!)
+    const MAX_VFX = 1200, vfxBufData = new Float32Array(MAX_VFX * 9);
+    const vfxVao = gl.createVertexArray(), vfxVbo = gl.createBuffer();
+    gl.bindVertexArray(vfxVao); gl.bindBuffer(gl.ARRAY_BUFFER, vfxVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, vfxBufData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 36, 28);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 36, 32);
+    gl.bindVertexArray(null);
+
+    const MAX_LINE_VERTS = 2400, lineBufData = new Float32Array(MAX_LINE_VERTS * 7);
+    const lineVao = gl.createVertexArray(), lineVbo = gl.createBuffer();
+    gl.bindVertexArray(lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, lineBufData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindVertexArray(null);
 
     function upMesh(b, mat) {
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -528,7 +609,8 @@
     }
 
     // ---- Simulation state ----
-    let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], debris = [], rings = [], flashes = [], stats, simT = 0, shake = 0;
+    let ply, enemies = [], drones = [], pBul = [], eBul = [], fx = [], debris = [], rings = [], flashes = [];
+    let lights = [], curlDust = [], sparks = [], arcs = [], stats, simT = 0, shake = 0;
     let showArc = true, showHB = true, autoFire = true, manualFire = false, tapPlace = false, activeTab = 'L01', nextEid = 1;
     const HITBOXES = {
       L01: {
@@ -604,14 +686,98 @@
     function resetSim() {
       ply = { x: -28, y: 12.5, fAcc: 0, inv: 0 };
       enemies = []; drones = []; pBul = []; eBul = []; fx = []; debris = []; rings = []; flashes = [];
+      lights = []; curlDust = []; sparks = []; arcs = [];
       stats = { hit: 0, kill: 0, drWait: 2.5 };
       spawnEnemy('L01', 2.5, 13.0);
     }
 
+    // ---- Realistic VFX helpers (curl-flow dust/embers, dynamic point lights, jagged arcs, spark streaks) ----
+    const FX_PAL = {
+      fx:  [1.0, 0.58, 0.14],
+      fxc: [0.22, 0.86, 1.0],
+      fxv: [0.85, 0.36, 1.0],
+      smk: [0.16, 0.17, 0.20]
+    };
+    function sampleCurlFlow(x, y, z, t) {
+      const f = 0.24;
+      const sx = x * f + t * 0.48, sy = y * f - t * 0.34, sz = z * f + t * 0.31;
+      const vx = Math.sin(sy * 1.9 + sz * 1.1) - Math.cos(sz * 1.6 - sx * 0.9);
+      const vy = Math.sin(sz * 1.8 + sx * 1.2) - Math.cos(sx * 1.4 - sy * 0.8) + 0.85;
+      const vz = Math.sin(sx * 1.7 + sy * 1.3) - Math.cos(sy * 1.5 - sz * 0.9);
+      return [vx, vy, vz];
+    }
+    function addLight(x, y, z, col, rad, dur = 0.45, flicker = 0.25) {
+      if (lights.length >= 16) lights.shift();
+      lights.push({ x, y, z, col, rad, dur, t: 0, flicker });
+    }
+    function spawnCurlDust(x, y, z, count, spread, vel, emberCol = [1.0, 0.55, 0.15]) {
+      for (let i = 0; i < count; i++) {
+        if (curlDust.length >= 420) curlDust.shift();
+        const a = Math.random() * Math.PI * 2, el = (Math.random() - 0.35) * Math.PI * 0.8;
+        const sp = (0.25 + Math.random() * 0.85) * vel;
+        const isEmber = Math.random() < 0.42;
+        curlDust.push({
+          x: x + R(spread), y: y + R(spread * 0.7), z: z + R(spread * 0.8),
+          vx: Math.cos(a) * Math.cos(el) * sp, vy: Math.sin(el) * sp + 1.4, vz: Math.sin(a) * Math.cos(el) * sp,
+          t: 0, max: isEmber ? (1.4 + Math.random() * 1.8) : (2.2 + Math.random() * 2.4),
+          ember: isEmber, col: isEmber ? emberCol : [0.34, 0.36, 0.42],
+          sz: isEmber ? (0.42 + Math.random() * 0.55) : (0.55 + Math.random() * 0.95),
+          seed: Math.random() * 100
+        });
+      }
+    }
+    function spawnSparks(x, y, z, count, spd, col = [1.0, 0.72, 0.28]) {
+      for (let i = 0; i < count; i++) {
+        if (sparks.length >= 360) sparks.shift();
+        const a = Math.random() * Math.PI * 2, el = (Math.random() - 0.35) * Math.PI * 0.9;
+        const sp = (0.4 + Math.random() * 0.85) * spd;
+        sparks.push({
+          x: x + R(0.6), y: y + R(0.6), z: z + R(0.6),
+          vx: Math.cos(a) * Math.cos(el) * sp, vy: Math.sin(el) * sp + 2.5, vz: Math.sin(a) * Math.cos(el) * sp,
+          t: 0, max: 0.32 + Math.random() * 0.48, col
+        });
+      }
+    }
+    function spawnCrackle(x, y, z, count, radius, col = [1.0, 0.88, 0.55]) {
+      for (let i = 0; i < count; i++) {
+        if (fx.length >= 480) fx.shift();
+        const a = Math.random() * Math.PI * 2, r = Math.random() * radius;
+        fx.push({
+          x: x + Math.cos(a) * r, y: y + R(radius * 0.65), z: z + Math.sin(a) * r * 0.6,
+          vx: Math.cos(a) * (1.2 + Math.random() * 2.5), vy: 0.8 + R(2.0), vz: R(1.5),
+          t: 0, max: 0.16 + Math.random() * 0.28, k: 'crk', col, sc: 0.55 + Math.random() * 0.65,
+          freq: 38 + Math.random() * 48, ph: Math.random() * 6.28
+        });
+      }
+    }
+    function spawnArc(x0, y0, z0, x1, y1, z1, col = [0.45, 0.92, 1.0], dur = 0.11, amp = 1.1) {
+      if (arcs.length >= 36) arcs.shift();
+      const segs = 10, pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs, env = Math.sin(u * Math.PI);
+        pts.push([
+          x0 + (x1 - x0) * u + R(amp * env),
+          y0 + (y1 - y0) * u + R(amp * env),
+          z0 + (z1 - z0) * u + R(amp * env * 0.8)
+        ]);
+      }
+      arcs.push({ pts, col, dur, t: 0 });
+    }
     function addFx(x, y, z, colKey, n = 10, spd = 10) {
+      const col = FX_PAL[colKey] || FX_PAL.fx, isSmk = colKey === 'smk';
       for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2, s = (0.3 + Math.random()) * spd;
-        fx.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: R(s * 0.5), t: 0, max: 0.25 + Math.random() * 0.35, k: colKey, sc: 0.6 + Math.random() * 0.9 });
+        if (fx.length >= 480) fx.shift();
+        const a = Math.random() * Math.PI * 2, s = (0.25 + Math.random() * 0.85) * spd;
+        fx.push({
+          x: x + R(isSmk ? 1.0 : 0.4), y: y + R(isSmk ? 0.8 : 0.4), z: z + R(0.6),
+          vx: Math.cos(a) * s * (isSmk ? 0.45 : 0.65), vy: Math.sin(a) * s * (isSmk ? 0.45 : 0.65) + (isSmk ? 2.2 : 1.0), vz: R(s * 0.45),
+          t: 0, max: isSmk ? (1.1 + Math.random() * 0.9) : (0.26 + Math.random() * 0.34),
+          k: colKey, col, sc: isSmk ? (1.8 + Math.random() * 2.2) : (0.9 + Math.random() * 1.4)
+        });
+      }
+      if (!isSmk && n >= 4) {
+        spawnSparks(x, y, z, Math.min(18, Math.ceil(n * 0.8)), spd * 1.5, col);
+        if (n >= 10) addLight(x, y, z, [col[0] * 3.8, col[1] * 3.8, col[2] * 3.8], Math.min(24, 9 + n * 0.55), 0.32, 0.3);
       }
       shake = Math.max(shake, Math.min(1.0, n * 0.018));
     }
@@ -674,26 +840,47 @@
             if (ec.expAcc <= 0) {
               ec.expAcc = 0.09;
               const ex = ec.x - 4.5 + (ec.expStep++ % 7) * 1.8 + R(0.8), ey = ec.y + R(2.2);
-              addFx(ex, ey, ec.z + 1, 'fx', 10, 13); addDebris(ex, ey, ec.z, 4, 15, 0.45); addFlash(ex, ey, ec.z, 90, 0.14, 'rgba(255,190,80,0.45)');
+              addFx(ex, ey, ec.z + 1, 'fx', 10, 12); addFx(ex, ey, ec.z + 0.5, 'smk', 4, 4);
+              addDebris(ex, ey, ec.z, 4, 15, 0.45);
+              spawnCrackle(ex, ey, ec.z + 1, 7, 2.2, [1.0, 0.82, 0.38]);
+              spawnCurlDust(ex, ey, ec.z, 10, 1.8, 5.5, [1.0, 0.58, 0.16]);
+              addLight(ex, ey, ec.z + 2.5, [5.5, 2.6, 0.7], 22, 0.35, 0.35);
+              addFlash(ex, ey, ec.z, 95, 0.14, 'rgba(255,190,80,0.45)');
             }
             if (ec.t >= 0.85) {
-              addFx(ec.x + 1.5, ec.y, ec.z, 'fx', 26, 18); addDebris(ec.x + 1.5, ec.y, ec.z, 16, 20, 0.5);
-              addRing(ec.x + 1.5, ec.y, ec.z, 14, 0.42, [3.6, 2.1, 0.7], 0.2, 0.3);
-              addFlash(ec.x + 1.5, ec.y, ec.z, 220, 0.22, 'rgba(255,220,140,0.75)');
+              const sx = ec.x + 1.5;
+              addFx(sx, ec.y, ec.z, 'fx', 22, 16); addFx(sx, ec.y, ec.z, 'smk', 12, 7);
+              addDebris(sx, ec.y, ec.z, 16, 20, 0.5);
+              spawnSparks(sx, ec.y, ec.z + 1, 34, 24, [1.0, 0.78, 0.32]);
+              spawnCrackle(sx, ec.y, ec.z + 1, 18, 4.0, [1.0, 0.9, 0.55]);
+              spawnCurlDust(sx, ec.y, ec.z, 48, 3.2, 9.0, [1.0, 0.52, 0.14]);
+              spawnArc(sx - 2, ec.y + 1.5, ec.z + 1, sx + 2, ec.y - 1.5, ec.z + 1, [1.0, 0.82, 0.42], 0.14, 1.1);
+              addLight(sx, ec.y, ec.z + 3, [8.5, 4.6, 1.4], 36, 0.65, 0.3);
+              addRing(sx, ec.y, ec.z, 14, 0.42, [3.6, 2.1, 0.7], 0.2, 0.3);
+              addFlash(sx, ec.y, ec.z, 220, 0.22, 'rgba(255,220,140,0.75)');
               shake = Math.max(shake, 0.75);
               ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; ec.splitY = 0; ec.expAcc = 0;
             }
           } else if (ec.id === 'L02') {
             ec.y += (ec.t < 0.45 ? 2.4 : -2.8) * dt; ec.roll += Math.sin(ec.t * 24) * 0.045; ec.pitch += Math.cos(ec.t * 16) * 0.018;
             const fl = 0.4 + 0.6 * Math.abs(Math.sin(ec.t * 32)); ec.overEm = [0.12*fl, 0.65*fl, 1.25*fl];
+            if (Math.random() < dt * 14) spawnArc(ec.x + R(7), ec.y + R(2.2), ec.z + 1.5, ec.x + R(7), ec.y + R(2.2), ec.z + 1.5, [0.35, 0.92, 1.0], 0.10, 1.4);
             ec.expAcc -= dt;
             if (ec.expAcc <= 0) {
               ec.expAcc = 0.16;
               const bx = -5.5 + (ec.expStep++ % 5) * 2.8, ex = ec.x + bx, ey = ec.y - 1.6;
-              addFx(ex, ey, ec.z + 1, 'fxc', 12, 14); addFx(ex, ey, ec.z + 1, 'fx', 8, 12);
-              addDebris(ex, ey, ec.z, 5, 16, 0.35); addFlash(ex, ey, ec.z, 120, 0.16, 'rgba(90,220,255,0.55)');
+              addFx(ex, ey, ec.z + 1, 'fxc', 12, 13); addFx(ex, ey, ec.z + 1, 'fx', 8, 11); addFx(ex, ey, ec.z, 'smk', 5, 5);
+              addDebris(ex, ey, ec.z, 5, 16, 0.35);
+              spawnCrackle(ex, ey, ec.z + 1, 10, 2.8, [0.45, 0.95, 1.0]);
+              spawnCurlDust(ex, ey, ec.z, 16, 2.4, 7.0, [0.3, 0.88, 1.0]);
+              spawnArc(ex, ey, ec.z + 1.5, ec.x + R(4), ec.y + 1.5, ec.z + 1.5, [0.45, 0.96, 1.0], 0.12, 1.3);
+              addLight(ex, ey, ec.z + 3, [1.6, 5.2, 7.2], 28, 0.42, 0.35);
+              addFlash(ex, ey, ec.z, 120, 0.16, 'rgba(90,220,255,0.55)');
             }
             if (ec.t >= 1.05) {
+              for (let k = 0; k < 5; k++) spawnArc(ec.x + R(8), ec.y + R(3), ec.z + 2, ec.x + R(8), ec.y + R(3), ec.z + 2, [0.5, 0.96, 1.0], 0.16, 1.8);
+              spawnCurlDust(ec.x, ec.y, ec.z, 45, 4.5, 10, [0.35, 0.9, 1.0]);
+              addLight(ec.x, ec.y, ec.z + 4, [2.4, 6.8, 9.2], 42, 0.7, 0.3);
               addRing(ec.x, ec.y, ec.z, 16, 0.45, [0.8, 3.2, 4.5], 0.5, 0.2);
               addFlash(ec.x, ec.y, ec.z, 260, 0.25, 'rgba(130,235,255,0.8)');
               shake = Math.max(shake, 0.7); ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
@@ -701,14 +888,20 @@
           } else {
             ec.roll += Math.sin(ec.t * 30) * 0.035; ec.pitch += (0.14 - ec.pitch) * Math.min(1, dt * 1.5);
             const fl = 0.35 + 0.65 * Math.abs(Math.sin(ec.t * 36)); ec.overEm = [0.85*fl, 0.22*fl, 1.35*fl];
+            if (Math.random() < dt * 18) spawnArc(ec.x + R(8), ec.y + R(2.6), ec.z + 1.5, ec.x - 1 + R(4), ec.y + R(1.5), ec.z + 1.5, [0.88, 0.45, 1.0], 0.10, 1.6);
             ec.expAcc -= dt;
             if (ec.expAcc <= 0) {
               ec.expAcc = 0.13;
               const ex = ec.expStep++ === 2 ? ec.x - 11.5 : ec.x + R(7.5), ey = ec.expStep === 3 ? ec.y - 0.5 : ec.y + R(2.4);
-              addFx(ex, ey, ec.z + 1, 'fxv', 12, 15); addDebris(ex, ey, ec.z, 4, 15, 0.4);
+              addFx(ex, ey, ec.z + 1, 'fxv', 12, 14); addFx(ex, ey, ec.z, 'smk', 5, 5);
+              addDebris(ex, ey, ec.z, 4, 15, 0.4);
+              spawnCrackle(ex, ey, ec.z + 1, 10, 3.0, [0.95, 0.65, 1.0]);
+              spawnCurlDust(ex, ey, ec.z, 16, 2.5, 7.5, [0.88, 0.42, 1.0]);
+              addLight(ex, ey, ec.z + 3, [5.4, 1.8, 7.8], 30, 0.4, 0.35);
               addFlash(ex, ey, ec.z, ec.expStep === 3 ? 210 : 110, 0.18, 'rgba(200,120,255,0.65)');
             }
             if (ec.t >= 1.15) {
+              addLight(ec.x - 1, ec.y, ec.z + 3, [6.2, 2.6, 8.8], 38, 0.6, 0.25);
               addFlash(ec.x - 1, ec.y, ec.z, 220, 0.2, 'rgba(220,160,255,0.75)');
               ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
             }
@@ -718,11 +911,26 @@
         if (ec.phase === 'split') {
           if (ec.id === 'L01') {
             ec.splitD += dt * 4.6; ec.splitA += dt * 0.48; ec.splitY += dt * ec.t * 5.5;
+            if (Math.random() < dt * 10) spawnArc(ec.x - 1 - ec.splitD * 0.6, ec.y - ec.splitY + R(1.2), ec.z + 1, ec.x + 3 + ec.splitD * 0.6, ec.y - ec.splitY + R(1.2), ec.z + 1, [1.0, 0.85, 0.45], 0.08, 0.9);
             ec.expAcc -= dt;
-            if (ec.expAcc <= 0) { ec.expAcc = 0.07; addFx(ec.x + 1.5 + R(3), ec.y - ec.splitY + R(1.5), ec.z, 'smk', 3, 5); addFx(ec.x + 1.5 + R(2), ec.y - ec.splitY, ec.z, 'fx', 4, 10); }
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.07;
+              const sx = ec.x + 1.5 + R(2.5), sy = ec.y - ec.splitY + R(1.2);
+              addFx(sx, sy, ec.z, 'smk', 4, 4); addFx(sx, sy, ec.z, 'fx', 4, 9);
+              spawnCurlDust(sx, sy, ec.z, 8, 1.5, 4.5, [1.0, 0.52, 0.14]);
+              addLight(sx, sy, ec.z + 2, [4.2, 2.1, 0.6], 18, 0.22, 0.3);
+            }
             if (ec.t >= 1.0) {
               const pF = [ec.x - 3.5 - ec.splitD, ec.y - ec.splitY - 1.0, ec.z], pA = [ec.x + 5.0 + ec.splitD * 1.1, ec.y - ec.splitY - 1.4, ec.z];
-              for (const ep of [pF, pA]) { addFx(ep[0], ep[1], ep[2], 'fx', 24, 22); addFx(ep[0], ep[1], ep[2], 'smk', 10, 8); addDebris(ep[0], ep[1], ep[2], 21, 25, 0.5); }
+              for (const ep of [pF, pA]) {
+                addFx(ep[0], ep[1], ep[2], 'fx', 22, 18); addFx(ep[0], ep[1], ep[2], 'smk', 14, 7);
+                addDebris(ep[0], ep[1], ep[2], 21, 25, 0.5);
+                spawnSparks(ep[0], ep[1], ep[2] + 1, 42, 28, [1.0, 0.76, 0.28]);
+                spawnCrackle(ep[0], ep[1], ep[2] + 1, 22, 5.5, [1.0, 0.9, 0.55]);
+                spawnCurlDust(ep[0], ep[1], ep[2], 70, 4.2, 11.5, [1.0, 0.52, 0.14]);
+              }
+              addLight(pF[0], pF[1], pF[2] + 4, [11.5, 6.8, 2.4], 54, 1.05, 0.28);
+              addLight(pA[0], pA[1], pA[2] + 4, [9.5, 4.8, 1.5], 46, 0.95, 0.28);
               addRing(pF[0], pF[1], pF[2], 22, 0.55, [4.2, 2.6, 1.0], 0.15, 0.1);
               addRing(pA[0], pA[1], pA[2], 19, 0.50, [3.8, 1.8, 0.6], -0.2, 0.25);
               addFlash(pF[0], pF[1], pF[2], 420, 0.34, 'rgba(255,235,180,0.92)');
@@ -731,10 +939,26 @@
           } else if (ec.id === 'L02') {
             ec.vy -= 9.5 * dt; ec.y += ec.vy * dt; ec.pitch += 0.38 * dt; ec.roll -= 0.45 * dt;
             const fl = 0.6 + 0.9 * (ec.t / 0.9); ec.overEm = [0.25*fl, 1.05*fl, 1.85*fl];
+            if (Math.random() < dt * 22) spawnArc(ec.x + R(7), ec.y + R(2.5), ec.z + 1.5, ec.x + R(7), ec.y + R(2.5), ec.z + 1.5, [0.45, 0.95, 1.0], 0.09, 1.7);
             ec.expAcc -= dt;
-            if (ec.expAcc <= 0) { ec.expAcc = 0.09; addDebris(ec.x + R(6), ec.y + R(2), ec.z, 3, 14, 0.3); addFx(ec.x + R(6), ec.y + R(2), ec.z, 'fxc', 5, 11); }
+            if (ec.expAcc <= 0) {
+              ec.expAcc = 0.09;
+              const ex = ec.x + R(6), ey = ec.y + R(2);
+              addDebris(ex, ey, ec.z, 3, 14, 0.3); addFx(ex, ey, ec.z, 'fxc', 5, 11);
+              spawnCurlDust(ex, ey, ec.z, 10, 2.2, 6, [0.32, 0.9, 1.0]);
+              addLight(ex, ey, ec.z + 3, [1.8, 5.4, 7.6], 28, 0.26, 0.3);
+            }
             if (ec.t >= 0.9) {
-              for (const ox of [-6.5, -2, 2.5, 7]) { addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 16, 20); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxc', 10, 22); }
+              for (const ox of [-6.5, -2, 2.5, 7]) {
+                addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 14, 18); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxc', 10, 20);
+                addFx(ec.x + ox, ec.y + R(2), ec.z, 'smk', 8, 7);
+              }
+              for (let k = 0; k < 10; k++) spawnArc(ec.x + R(4), ec.y + R(2), ec.z + 2, ec.x + R(14), ec.y + R(7), ec.z + 2, [0.45, 0.96, 1.0], 0.18, 2.2);
+              spawnSparks(ec.x, ec.y, ec.z + 1, 65, 30, [0.42, 0.94, 1.0]);
+              spawnCrackle(ec.x, ec.y, ec.z + 1, 32, 7.5, [0.65, 0.98, 1.0]);
+              spawnCurlDust(ec.x, ec.y, ec.z, 130, 6.0, 12.5, [0.35, 0.92, 1.0]);
+              addLight(ec.x, ec.y, ec.z + 4, [3.2, 8.8, 12.0], 60, 1.15, 0.25);
+              addLight(ec.x + 2, ec.y - 2, ec.z + 3, [8.0, 4.2, 1.4], 42, 0.9, 0.3);
               addRing(ec.x, ec.y, ec.z, 28, 0.55, [1.2, 4.2, 5.5], 0.1, 0.1);
               addRing(ec.x, ec.y, ec.z, 20, 0.65, [4.0, 2.2, 0.8], 0.7, -0.2);
               addDebris(ec.x, ec.y, ec.z, 44, 28, 0.45);
@@ -744,15 +968,25 @@
           } else {
             ec.y -= 2.2 * dt; ec.pitch += 0.24 * dt; ec.roll += 0.2 * dt;
             const k = ec.t / 0.75; ec.overEm = [1.4*k + 0.4, 0.65*k + 0.15, 2.2*k + 0.6];
+            if (Math.random() < dt * 26) spawnArc(ec.x + R(9), ec.y + R(4), ec.z + 1.5, ec.x, ec.y, ec.z + 1.5, [0.92, 0.55, 1.0], 0.08, 1.5);
             ec.expAcc -= dt;
             if (ec.expAcc <= 0) {
               ec.expAcc = 0.04;
               const a = Math.random() * Math.PI * 2, rad = 9 + Math.random() * 7;
               const sx = ec.x + Math.cos(a) * rad, sy = ec.y + Math.sin(a) * rad * 0.6;
-              fx.push({ x: sx, y: sy, z: ec.z + R(3), vx: (ec.x - sx) * 2.5, vy: (ec.y - sy) * 2.5, vz: 0, t: 0, max: 0.4, k: 'fxv', sc: 0.9 });
+              sparks.push({ x: sx, y: sy, z: ec.z + R(3), vx: (ec.x - sx) * 2.8, vy: (ec.y - sy) * 2.8, vz: 0, t: 0, max: 0.38, col: [0.92, 0.52, 1.0] });
+              addLight(ec.x, ec.y, ec.z + 3, [5.5 * k + 2.0, 2.2 * k + 0.8, 8.5 * k + 3.0], 34, 0.15, 0.3);
             }
             if (ec.t >= 0.75) {
-              for (const ox of [-7.5, -3, 0, 3.5, 7.5]) { addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxv', 16, 24); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 14, 22); }
+              for (const ox of [-7.5, -3, 0, 3.5, 7.5]) {
+                addFx(ec.x + ox, ec.y + R(2), ec.z, 'fxv', 14, 22); addFx(ec.x + ox, ec.y + R(2), ec.z, 'fx', 10, 20);
+                addFx(ec.x + ox, ec.y + R(2), ec.z, 'smk', 8, 8);
+              }
+              for (let j = 0; j < 12; j++) spawnArc(ec.x + R(3), ec.y + R(2), ec.z + 2, ec.x + R(16), ec.y + R(8), ec.z + 2, [0.95, 0.65, 1.0], 0.2, 2.5);
+              spawnSparks(ec.x, ec.y, ec.z + 1, 75, 34, [0.94, 0.58, 1.0]);
+              spawnCrackle(ec.x, ec.y, ec.z + 1, 36, 8.5, [1.0, 0.85, 1.0]);
+              spawnCurlDust(ec.x, ec.y, ec.z, 150, 7.0, 14.0, [0.92, 0.45, 1.0]);
+              addLight(ec.x, ec.y, ec.z + 5, [10.5, 5.2, 13.0], 68, 1.25, 0.25);
               addRing(ec.x, ec.y, ec.z, 32, 0.58, [4.2, 1.8, 5.8], 0.12, 0.1);
               addRing(ec.x, ec.y, ec.z, 24, 0.72, [1.5, 4.5, 5.5], -0.45, 0.35);
               addDebris(ec.x, ec.y, ec.z, 50, 30, 0.55);
@@ -962,16 +1196,42 @@
       }
 
       for (let i = fx.length - 1; i >= 0; i--) {
-        const f = fx[i]; f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vy -= 12 * dt;
+        const f = fx[i]; f.t += dt;
+        const drag = f.k === 'smk' ? Math.exp(-1.2 * dt) : Math.exp(-2.2 * dt);
+        f.vx *= drag; f.vy *= drag; f.vz *= drag;
+        if (f.k === 'smk') f.vy += 1.6 * dt;
+        else if (f.k !== 'crk') f.vy -= 4.5 * dt;
+        f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
         if (f.t >= f.max) fx.splice(i, 1);
       }
+      for (let i = curlDust.length - 1; i >= 0; i--) {
+        const d = curlDust[i]; d.t += dt;
+        const [cx, cy, cz] = sampleCurlFlow(d.x, d.y, d.z, simT + d.seed * 0.01);
+        const drag = Math.exp(-1.45 * dt);
+        d.vx = d.vx * drag + cx * 3.8 * dt;
+        d.vy = d.vy * drag + cy * 3.2 * dt;
+        d.vz = d.vz * drag + cz * 3.8 * dt;
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+        if (d.t >= d.max) curlDust.splice(i, 1);
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i]; s.t += dt;
+        s.vy -= 18 * dt; s.vx *= Math.exp(-0.9 * dt); s.vz *= Math.exp(-0.9 * dt);
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+        if (s.t >= s.max) sparks.splice(i, 1);
+      }
+      for (let i = arcs.length - 1; i >= 0; i--) { arcs[i].t += dt; if (arcs[i].t >= arcs[i].dur) arcs.splice(i, 1); }
+      for (let i = lights.length - 1; i >= 0; i--) { lights[i].t += dt; if (lights[i].t >= lights[i].dur) lights.splice(i, 1); }
       for (let i = debris.length - 1; i >= 0; i--) {
         const d = debris[i]; d.t += dt;
         d.vy -= 17 * dt; d.vx *= Math.exp(-0.35 * dt); d.vz *= Math.exp(-0.35 * dt);
         d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
         d.rx += d.vrx * dt; d.ry += d.vry * dt; d.rz += d.vrz * dt;
         d.smT += dt;
-        if (d.smT > 0.08 && d.t < d.max * 0.75) { d.smT = 0; fx.push({ x: d.x, y: d.y, z: d.z, vx: R(1), vy: 1.5, vz: R(1), t: 0, max: 0.35, k: d.hot ? 'fx' : 'smk', sc: 0.65 }); }
+        if (d.smT > 0.07 && d.t < d.max * 0.75) {
+          d.smT = 0;
+          fx.push({ x: d.x, y: d.y, z: d.z, vx: R(0.9), vy: 1.4, vz: R(0.9), t: 0, max: d.hot ? 0.25 : 0.75, k: d.hot ? 'fx' : 'smk', col: d.hot ? FX_PAL.fx : FX_PAL.smk, sc: d.hot ? 0.75 : 1.35 });
+        }
         if (d.t >= d.max || d.y < -15) debris.splice(i, 1);
       }
       for (let i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t >= rings[i].dur) rings.splice(i, 1); }
@@ -979,6 +1239,7 @@
     }
 
     // ---- Render WebGL2 + 2D HUD overlay ----
+    const LP_ARR = new Float32Array(24), LC_ARR = new Float32Array(24), LR_ARR = new Float32Array(8);
     function draw() {
       gl.viewport(0, 0, glCv.width, glCv.height);
       gl.clearColor(0.035, 0.052, 0.088, 1);
@@ -999,6 +1260,19 @@
       gl.uniform1f(u.uTime, simT);
       gl.uniform1i(u.uT0, 0); gl.uniform1i(u.uT1, 1);
       gl.uniform3fv(u.uEm, [0, 0, 0]);
+
+      // Upload up to 8 dynamic explosion point lights (illuminates hull, debris, player & highway deck!)
+      const ln = Math.min(8, lights.length);
+      for (let i = 0; i < ln; i++) {
+        const l = lights[lights.length - 1 - i];
+        const k = 1 - l.t / l.dur;
+        const fl = 1 - l.flicker + l.flicker * (0.5 + 0.5 * Math.sin(simT * 52 + i * 7.3));
+        const att = k * k * fl;
+        LP_ARR[i*3] = l.x; LP_ARR[i*3+1] = l.y; LP_ARR[i*3+2] = l.z;
+        LC_ARR[i*3] = l.col[0] * att; LC_ARR[i*3+1] = l.col[1] * att; LC_ARR[i*3+2] = l.col[2] * att;
+        LR_ARR[i] = l.rad * (0.65 + 0.35 * k);
+      }
+      gl.uniform3fv(u['uLP[0]'], LP_ARR); gl.uniform3fv(u['uLC[0]'], LC_ARR); gl.uniform1fv(u['uLR[0]'], LR_ARR); gl.uniform1i(u.uLN, ln);
 
       const drawOne = (g, M) => {
         const m = g.m;
@@ -1054,15 +1328,11 @@
         drawOne(DEB_GPU[d.hot], mul(tM(d.x, d.y, d.z), mul(R0, [s0,0,0,0, 0,s0,0,0, 0,0,s0,0, 0,0,0,1])));
       }
 
-      // 3D Bullets & FX
+      // 3D Bullets
       for (const b of pBul) drawOne(BUL_GPU.ply, tM(b.x, b.y, 0));
       for (const b of eBul) {
         const a = Math.atan2(b.vy, b.vx);
         drawOne(BUL_GPU[b.k] || BUL_GPU.aa, mul(tM(b.x, b.y, 0), rZ(a)));
-      }
-      for (const f of fx) {
-        const sc = f.sc * (1 - f.t / f.max);
-        drawOne(BUL_GPU[f.k] || BUL_GPU.fx, [sc,0,0,0, 0,sc,0,0, 0,0,sc,0, f.x,f.y,f.z,1]);
       }
 
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -1072,6 +1342,83 @@
         RING_GPU.m.em = r.col.map(v => v * a); RING_GPU.m.opac = 0.85 * a;
         drawOne(RING_GPU, mul(tM(r.x, r.y, r.z), mul(mul(rY(r.tiltY), rX(r.tiltX)), [sc,0,0,0, 0,sc,0,0, 0,0,sc,0, 0,0,0,1])));
       }
+
+      // ---- GPU Soft Billboard VFX Pass 1: Alpha-blended smoke & swirling ash dust ----
+      let vCnt = 0;
+      const pushVfx = (x, y, z, r, g, b, a, sz, m) => {
+        if (vCnt >= MAX_VFX) return;
+        const o = vCnt++ * 9;
+        vfxBufData[o] = x; vfxBufData[o+1] = y; vfxBufData[o+2] = z;
+        vfxBufData[o+3] = r; vfxBufData[o+4] = g; vfxBufData[o+5] = b; vfxBufData[o+6] = a;
+        vfxBufData[o+7] = sz; vfxBufData[o+8] = m;
+      };
+      for (const f of fx) if (f.k === 'smk') {
+        const k = f.t / f.max, a = Math.sin(Math.min(1, k * 4) * Math.PI * 0.5) * (1 - k) * 0.48;
+        pushVfx(f.x, f.y, f.z, f.col[0], f.col[1], f.col[2], a, f.sc * (1.2 + k * 2.2), 1.0);
+      }
+      for (const d of curlDust) if (!d.ember) {
+        const k = d.t / d.max, a = Math.min(1, k * 5) * (1 - k) * 0.34;
+        pushVfx(d.x, d.y, d.z, d.col[0], d.col[1], d.col[2], a, d.sz * (1.0 + k * 1.4), 1.0);
+      }
+      if (vCnt > 0) {
+        gl.useProgram(PVFX.p); gl.uniformMatrix4fv(PVFX.u.uVP, false, VP); gl.uniform1f(PVFX.u.uH, glCv.height * 0.85);
+        gl.bindVertexArray(vfxVao); gl.bindBuffer(gl.ARRAY_BUFFER, vfxVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vfxBufData.subarray(0, vCnt * 9));
+        gl.drawArrays(gl.POINTS, 0, vCnt);
+      }
+
+      // ---- GPU Soft Billboard VFX Pass 2: Additive fireballs, glowing swirling embers & crackle stars ----
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      vCnt = 0;
+      for (const f of fx) if (f.k !== 'smk') {
+        const k = f.t / f.max;
+        if (f.k === 'crk') {
+          const blk = 0.25 + 0.75 * Math.max(0, Math.sin(simT * f.freq + f.ph));
+          pushVfx(f.x, f.y, f.z, f.col[0] * 1.6, f.col[1] * 1.6, f.col[2] * 1.6, (1 - k) * blk, f.sc * (1.1 - k * 0.4), 2.0);
+        } else {
+          const a = (1 - k) * (1 - k) * 0.95;
+          pushVfx(f.x, f.y, f.z, f.col[0] * 1.5, f.col[1] * 1.5, f.col[2] * 1.5, a, f.sc * (1.0 + k * 1.9), 0.0);
+        }
+      }
+      for (const d of curlDust) if (d.ember) {
+        const k = d.t / d.max, fl = 0.55 + 0.45 * Math.sin(simT * 26 + d.seed);
+        const a = Math.min(1, k * 6) * (1 - k) * fl;
+        pushVfx(d.x, d.y, d.z, d.col[0] * 1.7, d.col[1] * 1.7, d.col[2] * 1.7, a, d.sz * (1.1 - k * 0.5), 0.0);
+      }
+      if (vCnt > 0) {
+        gl.useProgram(PVFX.p); gl.uniformMatrix4fv(PVFX.u.uVP, false, VP); gl.uniform1f(PVFX.u.uH, glCv.height * 0.85);
+        gl.bindVertexArray(vfxVao); gl.bindBuffer(gl.ARRAY_BUFFER, vfxVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vfxBufData.subarray(0, vCnt * 9));
+        gl.drawArrays(gl.POINTS, 0, vCnt);
+      }
+
+      // ---- GPU 3D Line Pass: Velocity-stretched spark streaks & jagged electrical arcs ----
+      let lCnt = 0;
+      const pushLine = (x0, y0, z0, r0, g0, b0, a0, x1, y1, z1, r1, g1, b1, a1) => {
+        if (lCnt + 2 > MAX_LINE_VERTS) return;
+        let o = lCnt * 7; lCnt += 2;
+        lineBufData[o]=x0; lineBufData[o+1]=y0; lineBufData[o+2]=z0; lineBufData[o+3]=r0; lineBufData[o+4]=g0; lineBufData[o+5]=b0; lineBufData[o+6]=a0;
+        o += 7;
+        lineBufData[o]=x1; lineBufData[o+1]=y1; lineBufData[o+2]=z1; lineBufData[o+3]=r1; lineBufData[o+4]=g1; lineBufData[o+5]=b1; lineBufData[o+6]=a1;
+      };
+      for (const s of sparks) {
+        const k = 1 - s.t / s.max, tr = 0.055;
+        pushLine(s.x, s.y, s.z, 1.0, 0.96, 0.88, k, s.x - s.vx * tr, s.y - s.vy * tr, s.z - s.vz * tr, s.col[0], s.col[1], s.col[2], k * 0.12);
+      }
+      for (const ar of arcs) {
+        const k = 1 - ar.t / ar.dur, a = k * k;
+        for (let i = 0; i < ar.pts.length - 1; i++) {
+          const p0 = ar.pts[i], p1 = ar.pts[i+1];
+          pushLine(p0[0], p0[1], p0[2], ar.col[0]*1.8, ar.col[1]*1.8, ar.col[2]*1.8, a, p1[0], p1[1], p1[2], 1.0, 0.98, 1.0, a * 0.9);
+        }
+      }
+      if (lCnt > 0) {
+        gl.useProgram(PLINE.p); gl.uniformMatrix4fv(PLINE.u.uVP, false, VP);
+        gl.bindVertexArray(lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBufData.subarray(0, lCnt * 7));
+        gl.drawArrays(gl.LINES, 0, lCnt);
+      }
+
       gl.depthMask(true); gl.disable(gl.BLEND);
 
       // 2D Overlay HUD (HP bars, missile CD, firing arc guides, radial blast flashes)

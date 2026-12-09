@@ -37778,6 +37778,7 @@ function frame(now) {
     gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.uVP, false, VP); gl.uniform3fv(PP.u.uR, Rr); gl.uniform3fv(PP.u.uU, U);
     gl.bindVertexArray(pVao); gl.bindBuffer(gl.ARRAY_BUFFER, pVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pBuf, 0, n);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, n / 10); gl.depthMask(true); gl.disable(gl.BLEND); }
+  if (HWS.on && typeof hwVfxDraw === 'function') hwVfxDraw(VP, eye, Rr, U);
   if (HL && (HL.busy || HL.P.length || HL.scorch.length)) HL.draw({ VP, eye, R: Rr, U, ldr: true });
   if (GFX.hi) postEnd();
   requestAnimationFrame(frame);
@@ -37844,7 +37845,7 @@ const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI *
 function stgStart() {
   stgBuild(); if (!STG.gpu) return;
   Object.assign(STG, { phase: 'approach', t: 0, off: STG_C.OFF0, s: 0, v: 0, sv: STG_C.SCROLL, flags: {} });
-  HWS.on = false; HWS.v = 0; HWS.out = 0; HWS.en = null; HWS.drones = []; HWS.debris = []; HWS.rings = []; HWS.drWait = 3.5; BV.hwTilt = 0; BV.hwYaw = 0; HWS.X0 = STG_C.CORE0 + (STG.loop === 'hw' ? 0 : STG_C.A1.length + STG_C.A2.length - 1) * STAGE_BAKE.CORE_P + 260; if (env === ENVS.hwN) env = ENVS.cityN;
+  HWS.on = false; HWS.v = 0; HWS.out = 0; HWS.en = null; HWS.drones = []; HWS.debris = []; HWS.rings = []; HWS.lights = []; HWS.curlDust = []; HWS.sparks = []; HWS.arcs = []; HWS.crackles = []; HWS.drWait = 3.5; BV.hwTilt = 0; BV.hwYaw = 0; HWS.X0 = STG_C.CORE0 + (STG.loop === 'hw' ? 0 : STG_C.A1.length + STG_C.A2.length - 1) * STAGE_BAKE.CORE_P + 260; if (env === ENVS.hwN) env = ENVS.cityN;
   const q = stgPathAt(0); STG.yaw = Math.atan2(q.d[0], q.d[2]); STG.x = q.p[0];
   root.p = [q.p[0] - STG.off, q.p[1], q.p[2]]; root.yaw = STG.yaw; root.pitch = 0; BV.yawK = 0;
   mode = 'crouch'; play('Crouch_Hold', 0.01); fade = 1; prev = null; emK = emTarget = 0;   // lurking on the rooftop with every system powered down
@@ -38082,7 +38083,60 @@ function hwEnemyInit() {
     rI.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   HWS.ringGpu = hwUp({ P: new Float32Array(rP), N: new Float32Array(rN), C: new Float32Array(rC), U: new Float32Array(rU), I: new Uint32Array(rI) }, { col: [0, 0, 0], rough: 1, metal: 0, em: [1, 1, 1], opac: 0.9, map: null, emMap: null, vc: 0 });
-  HWS.debris = []; HWS.rings = [];
+  HWS.debris = []; HWS.rings = []; HWS.lights = []; HWS.curlDust = []; HWS.sparks = []; HWS.arcs = []; HWS.crackles = [];
+}
+function hwSampleCurlFlow(x, y, z, t) {
+  const f = 0.24, sx = x * f + t * 0.48, sy = y * f - t * 0.34, sz = z * f + t * 0.31;
+  return [
+    Math.sin(sy * 1.9 + sz * 1.1) - Math.cos(sz * 1.6 - sx * 0.9),
+    Math.sin(sz * 1.8 + sx * 1.2) - Math.cos(sx * 1.4 - sy * 0.8) + 0.85,
+    Math.sin(sx * 1.7 + sy * 1.3) - Math.cos(sy * 1.5 - sz * 0.9)
+  ];
+}
+function hwAddLight(p, c, r, dur = 0.5, flicker = 0.28) {
+  if (!HWS.lights) HWS.lights = [];
+  if (HWS.lights.length >= 10) HWS.lights.shift();
+  HWS.lights.push({ p: [p[0], p[1], p[2]], c, r, dur, t: 0, flicker });
+}
+function hwSpawnCurlDust(x, y, z, count, spread, vel, emberCol = [1.0, 0.55, 0.15]) {
+  if (!HWS.curlDust) HWS.curlDust = [];
+  for (let i = 0; i < count; i++) {
+    if (HWS.curlDust.length >= 340) HWS.curlDust.shift();
+    const a = Math.random() * Math.PI * 2, el = (Math.random() - 0.35) * Math.PI * 0.8, sp = (0.25 + Math.random() * 0.85) * vel;
+    const em = Math.random() < 0.45;
+    HWS.curlDust.push({
+      x: x + R(spread), y: y + R(spread * 0.7), z: z + R(spread * 0.8),
+      vx: Math.cos(a) * Math.cos(el) * sp, vy: Math.sin(el) * sp + 1.4, vz: Math.sin(a) * Math.cos(el) * sp,
+      t: 0, max: em ? (1.4 + Math.random() * 1.6) : (2.1 + Math.random() * 2.0),
+      ember: em, col: em ? emberCol : [0.35, 0.37, 0.43], sz: em ? (0.35 + Math.random() * 0.45) : (0.7 + Math.random() * 1.1), seed: Math.random() * 100
+    });
+  }
+}
+function hwSpawnSparks(x, y, z, count, spd, col = [1.0, 0.74, 0.28]) {
+  if (!HWS.sparks) HWS.sparks = [];
+  for (let i = 0; i < count; i++) {
+    if (HWS.sparks.length >= 260) HWS.sparks.shift();
+    const a = Math.random() * Math.PI * 2, el = (Math.random() - 0.35) * Math.PI * 0.9, sp = (0.4 + Math.random() * 0.85) * spd;
+    HWS.sparks.push({ x: x + R(0.6), y: y + R(0.6), z: z + R(0.6), vx: Math.cos(a) * Math.cos(el) * sp, vy: Math.sin(el) * sp + 2.5, vz: Math.sin(a) * Math.cos(el) * sp, t: 0, max: 0.32 + Math.random() * 0.45, col });
+  }
+}
+function hwSpawnCrackle(x, y, z, count, radius, col = [1.0, 0.88, 0.55]) {
+  if (!HWS.crackles) HWS.crackles = [];
+  for (let i = 0; i < count; i++) {
+    if (HWS.crackles.length >= 160) HWS.crackles.shift();
+    const a = Math.random() * Math.PI * 2, r = Math.random() * radius;
+    HWS.crackles.push({ x: x + Math.cos(a) * r, y: y + R(radius * 0.65), z: z + Math.sin(a) * r * 0.6, vx: Math.cos(a) * (1.2 + Math.random() * 2.2), vy: 0.8 + R(2.0), vz: R(1.5), t: 0, max: 0.16 + Math.random() * 0.28, col, sz: 0.35 + Math.random() * 0.45, freq: 40 + Math.random() * 48, ph: Math.random() * 6.28 });
+  }
+}
+function hwSpawnArc(x0, y0, z0, x1, y1, z1, col = [0.45, 0.92, 1.0], dur = 0.11, amp = 1.2) {
+  if (!HWS.arcs) HWS.arcs = [];
+  if (HWS.arcs.length >= 28) HWS.arcs.shift();
+  const segs = 9, pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs, env = Math.sin(u * Math.PI);
+    pts.push([x0 + (x1 - x0) * u + R(amp * env), y0 + (y1 - y0) * u + R(amp * env), z0 + (z1 - z0) * u + R(amp * env * 0.8)]);
+  }
+  HWS.arcs.push({ pts, col, dur, t: 0 });
 }
 function hwSpawnDebris(x, y, z, count, spd, hotRatio = 0.35) {
   if (!HWS.debris) HWS.debris = [];
@@ -38103,6 +38157,34 @@ function hwSpawnRing(x, y, z, rMax, dur, col, tiltX = 0, tiltY = 0) {
   HWS.rings.push({ x, y, z, rMax, dur, col, tiltX, tiltY, t: 0 });
 }
 function hwDebrisStep(dt) {
+  const tt = performance.now() * 0.001;
+  if (HWS.lights) for (let i = HWS.lights.length - 1; i >= 0; i--) {
+    const l = HWS.lights[i]; l.t += dt;
+    if (l.t >= l.dur) { HWS.lights.splice(i, 1); continue; }
+    const k = 1 - l.t / l.dur, fl = 1 - l.flicker + l.flicker * (0.5 + 0.5 * Math.sin(tt * 52 + i * 7.1));
+    const att = k * k * fl;
+    addLight(l.p, [l.c[0] * att, l.c[1] * att, l.c[2] * att], l.r * (0.65 + 0.35 * k));
+  }
+  if (HWS.curlDust) for (let i = HWS.curlDust.length - 1; i >= 0; i--) {
+    const d = HWS.curlDust[i]; d.t += dt;
+    const [cx, cy, cz] = hwSampleCurlFlow(d.x, d.y, d.z, tt + d.seed * 0.01);
+    const drag = Math.exp(-1.45 * dt);
+    d.vx = d.vx * drag + cx * 3.8 * dt; d.vy = d.vy * drag + cy * 3.2 * dt; d.vz = d.vz * drag + cz * 3.8 * dt;
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    if (d.t >= d.max) HWS.curlDust.splice(i, 1);
+  }
+  if (HWS.sparks) for (let i = HWS.sparks.length - 1; i >= 0; i--) {
+    const s = HWS.sparks[i]; s.t += dt;
+    s.vy -= 18 * dt; s.vx *= Math.exp(-0.9 * dt); s.vz *= Math.exp(-0.9 * dt);
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    if (s.t >= s.max) HWS.sparks.splice(i, 1);
+  }
+  if (HWS.crackles) for (let i = HWS.crackles.length - 1; i >= 0; i--) {
+    const c = HWS.crackles[i]; c.t += dt;
+    c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+    if (c.t >= c.max) HWS.crackles.splice(i, 1);
+  }
+  if (HWS.arcs) for (let i = HWS.arcs.length - 1; i >= 0; i--) { HWS.arcs[i].t += dt; if (HWS.arcs[i].t >= HWS.arcs[i].dur) HWS.arcs.splice(i, 1); }
   if (HWS.debris) for (let i = HWS.debris.length - 1; i >= 0; i--) {
     const d = HWS.debris[i]; d.t += dt;
     d.vy -= 17 * dt; d.vx *= Math.exp(-0.35 * dt); d.vz *= Math.exp(-0.35 * dt);
@@ -38119,6 +38201,55 @@ function hwDebrisStep(dt) {
     const r = HWS.rings[i]; r.t += dt;
     if (r.t >= r.dur) HWS.rings.splice(i, 1);
   }
+}
+function hwVfxDraw(VP, eye, Rr, U) {
+  const hasD = HWS.curlDust && HWS.curlDust.length, hasS = HWS.sparks && HWS.sparks.length, hasA = HWS.arcs && HWS.arcs.length, hasC = HWS.crackles && HWS.crackles.length;
+  if (!hasD && !hasS && !hasA && !hasC) return;
+  const tt = performance.now() * 0.001, c6 = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+  const flush = (n, add) => {
+    if (!n) return;
+    gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.uVP, false, VP); gl.uniform3fv(PP.u.uR, Rr); gl.uniform3fv(PP.u.uU, U);
+    gl.bindVertexArray(pVao); gl.bindBuffer(gl.ARRAY_BUFFER, pVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pBuf, 0, n);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, n / 10); gl.depthMask(true); gl.disable(gl.BLEND);
+  };
+  // Pass 1: alpha-blended swirling ash/dust
+  if (hasD) {
+    let n = 0;
+    for (const d of HWS.curlDust) if (!d.ember) {
+      const k = d.t / d.max, a = Math.min(1, k * 5) * (1 - k) * 0.34, sz = d.sz * (1 + k * 1.2);
+      for (const o of c6) { if (n + 10 > pBuf.length) break; pBuf.set([d.x, d.y, d.z, d.col[0], d.col[1], d.col[2], a, o[0], o[1], sz], n); n += 10; }
+    }
+    flush(n, false);
+  }
+  // Pass 2: additive swirling embers, crackling micro-sparks, velocity-stretched spark ribbons & jagged 3D electrical arcs
+  let n = 0;
+  const seg = (A, Bp, wdt, col) => {
+    const sd = MT.nrm(vcross(MT.sub(Bp, A), MT.sub(eye, A))).map(v => v * wdt);
+    const Q = [[MT.sub(A, sd), -1], [MT.add(A, sd), 1], [MT.add(Bp, sd), 1], [MT.sub(A, sd), -1], [MT.add(Bp, sd), 1], [MT.sub(Bp, sd), -1]];
+    for (const [q, f] of Q) { if (n + 10 > pBuf.length) return; pBuf.set([q[0], q[1], q[2], col[0], col[1], col[2], col[3], 0, f, 0], n); n += 10; }
+  };
+  if (hasD) for (const d of HWS.curlDust) if (d.ember) {
+    const k = d.t / d.max, fl = 0.55 + 0.45 * Math.sin(tt * 26 + d.seed), a = Math.min(1, k * 6) * (1 - k) * fl;
+    const sz = d.sz * (1.1 - k * 0.5);
+    for (const o of c6) { if (n + 10 > pBuf.length) break; pBuf.set([d.x, d.y, d.z, d.col[0] * 1.9, d.col[1] * 1.9, d.col[2] * 1.9, a, o[0], o[1], sz], n); n += 10; }
+  }
+  if (hasC) for (const c of HWS.crackles) {
+    const k = c.t / c.max, blk = 0.25 + 0.75 * Math.max(0, Math.sin(tt * c.freq + c.ph)), a = (1 - k) * blk;
+    for (const o of c6) { if (n + 10 > pBuf.length) break; pBuf.set([c.x, c.y, c.z, c.col[0] * 2.2, c.col[1] * 2.2, c.col[2] * 2.2, a, o[0], o[1], c.sz], n); n += 10; }
+  }
+  if (hasS) for (const s of HWS.sparks) {
+    const k = 1 - s.t / s.max, tr = 0.055;
+    seg([s.x, s.y, s.z], [s.x - s.vx * tr, s.y - s.vy * tr, s.z - s.vz * tr], 0.075, [s.col[0] * 2.4, s.col[1] * 2.4, s.col[2] * 2.4, k]);
+  }
+  if (hasA) for (const ar of HWS.arcs) {
+    const k = 1 - ar.t / ar.dur, a = k * k;
+    for (let i = 0; i < ar.pts.length - 1; i++) {
+      seg(ar.pts[i], ar.pts[i + 1], 0.22, [ar.col[0] * 0.65, ar.col[1] * 0.65, ar.col[2] * 0.65, a * 0.7]);
+      seg(ar.pts[i], ar.pts[i + 1], 0.07, [2.6, 2.6, 2.8, a]);
+    }
+  }
+  flush(n, true);
 }
 const _rX = a => { const c = Math.cos(a), s = Math.sin(a); return [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]; };
 const _rY = a => { const c = Math.cos(a), s = Math.sin(a); return [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]; };
@@ -38201,15 +38332,23 @@ function hwEnemyStep(s, dt) {
         ec.expAcc = 0.09;
         const ep = [ec.x - 4.5 + (ec.expStep++ % 7) * 1.8 + R(0.8), ec.y + R(2.2), ec.z + 1.0];
         explosion(ep, 1.0 + Math.random() * 0.6); shake = Math.max(shake, 0.42);
-        addLight(ep, [4.5, 2.2, 0.6], 14); hwSpawnDebris(ep[0], ep[1], ep[2], 4, 15, 0.45);
-        for (let n = 0; n < 10; n++) spawn(3, ep, [R(12), 2 + R(9), R(7)], 0.45, 0.1, 0.03);
+        hwAddLight([ep[0], ep[1], ep[2] + 2], [5.5, 2.6, 0.7], 24, 0.35, 0.35);
+        hwSpawnDebris(ep[0], ep[1], ep[2], 4, 15, 0.45);
+        hwSpawnSparks(ep[0], ep[1], ep[2], 12, 18, [1.0, 0.74, 0.28]);
+        hwSpawnCrackle(ep[0], ep[1], ep[2], 6, 2.2, [1.0, 0.84, 0.4]);
+        hwSpawnCurlDust(ep[0], ep[1], ep[2], 10, 1.8, 5.5, [1.0, 0.55, 0.15]);
       }
       if (ec.t >= 0.85) {
         const sp = [ec.x + 1.5, ec.y, ec.z];
         explosion(sp, 2.1); flash.p = sp; flash.c = [5.5, 3.2, 1.2]; flash.t = 0.28;
-        addLight(sp, [6.0, 3.8, 1.4], 24); shake = Math.max(shake, 0.72); glowBoost = 2.4;
+        hwAddLight([sp[0], sp[1], sp[2] + 3], [8.5, 4.6, 1.4], 38, 0.65, 0.3);
+        shake = Math.max(shake, 0.72); glowBoost = 2.4;
         hwSpawnRing(sp[0], sp[1], sp[2], 14, 0.42, [3.6, 2.1, 0.7], 0.2, 0.3);
         hwSpawnDebris(sp[0], sp[1], sp[2], 16, 20, 0.5);
+        hwSpawnSparks(sp[0], sp[1], sp[2], 32, 24, [1.0, 0.78, 0.32]);
+        hwSpawnCrackle(sp[0], sp[1], sp[2], 16, 4.0, [1.0, 0.9, 0.55]);
+        hwSpawnCurlDust(sp[0], sp[1], sp[2], 42, 3.2, 9.0, [1.0, 0.52, 0.14]);
+        hwSpawnArc(sp[0] - 2, sp[1] + 1.5, sp[2] + 1, sp[0] + 2, sp[1] - 1.5, sp[2] + 1, [1.0, 0.82, 0.42], 0.14, 1.1);
         ec.phase = 'split'; ec.t = 0; ec.splitD = 0; ec.splitA = 0; ec.splitY = 0; ec.expAcc = 0;
       }
     } else if (ec.id === 'L02') {
@@ -38219,18 +38358,25 @@ function hwEnemyStep(s, dt) {
       ec.pitch += Math.cos(ec.t * 16) * 0.018;
       const fl = 0.4 + 0.6 * Math.abs(Math.sin(ec.t * 32));
       ec.overEm = [0.12 * fl, 0.65 * fl, 1.25 * fl];
+      if (Math.random() < dt * 14) hwSpawnArc(ec.x + R(7), ec.y + R(2.2), ec.z + 1.5, ec.x + R(7), ec.y + R(2.2), ec.z + 1.5, [0.35, 0.92, 1.0], 0.10, 1.4);
       ec.expAcc -= dt;
       if (ec.expAcc <= 0) {
         ec.expAcc = 0.16;
         const bx = -5.5 + (ec.expStep++ % 5) * 2.8;
         const ep = [ec.x + bx, ec.y - 1.6 + R(0.8), ec.z + 1.0];
-        explosion(ep, 1.25); addLight(ep, [1.2, 4.2, 6.0], 18); shake = Math.max(shake, 0.45);
+        explosion(ep, 1.25); hwAddLight([ep[0], ep[1], ep[2] + 3], [1.6, 5.2, 7.2], 30, 0.42, 0.35); shake = Math.max(shake, 0.45);
         hwSpawnDebris(ep[0], ep[1], ep[2], 5, 16, 0.35);
-        for (let n = 0; n < 12; n++) spawn(3, ep, [R(10), -6 - Math.random() * 8, R(6)], 0.5, 0.1, 0.03);
+        hwSpawnSparks(ep[0], ep[1], ep[2], 14, 18, [0.4, 0.94, 1.0]);
+        hwSpawnCrackle(ep[0], ep[1], ep[2], 8, 2.8, [0.45, 0.95, 1.0]);
+        hwSpawnCurlDust(ep[0], ep[1], ep[2], 14, 2.4, 7.0, [0.3, 0.88, 1.0]);
+        hwSpawnArc(ep[0], ep[1], ep[2] + 1, ec.x + R(4), ec.y + 1.5, ec.z + 1.5, [0.45, 0.96, 1.0], 0.12, 1.3);
       }
       if (ec.t >= 1.05) {
         const sp = [ec.x, ec.y, ec.z];
         flash.p = sp; flash.c = [2.2, 5.2, 6.8]; flash.t = 0.26;
+        for (let k = 0; k < 5; k++) hwSpawnArc(ec.x + R(8), ec.y + R(3), ec.z + 2, ec.x + R(8), ec.y + R(3), ec.z + 2, [0.5, 0.96, 1.0], 0.16, 1.8);
+        hwSpawnCurlDust(ec.x, ec.y, ec.z, 38, 4.5, 10, [0.35, 0.9, 1.0]);
+        hwAddLight([ec.x, ec.y, ec.z + 4], [2.4, 6.8, 9.2], 44, 0.7, 0.3);
         hwSpawnRing(sp[0], sp[1], sp[2], 16, 0.45, [0.8, 3.2, 4.5], 0.5, 0.2);
         shake = Math.max(shake, 0.65); glowBoost = 2.5;
         ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
@@ -38241,17 +38387,22 @@ function hwEnemyStep(s, dt) {
       ec.pitch += (0.14 - ec.pitch) * Math.min(1, dt * 1.5);
       const fl = 0.35 + 0.65 * Math.abs(Math.sin(ec.t * 36));
       ec.overEm = [0.85 * fl, 0.22 * fl, 1.35 * fl];
+      if (Math.random() < dt * 18) hwSpawnArc(ec.x + R(8), ec.y + R(2.6), ec.z + 1.5, ec.x - 1 + R(4), ec.y + R(1.5), ec.z + 1.5, [0.88, 0.45, 1.0], 0.10, 1.6);
       ec.expAcc -= dt;
       if (ec.expAcc <= 0) {
         ec.expAcc = 0.13;
         const ep = ec.expStep++ === 2 ? [ec.x - 11.5, ec.y - 0.5, ec.z] : [ec.x + R(7.5), ec.y + R(2.4), ec.z + 1.0];
         explosion(ep, ec.expStep === 3 ? 1.8 : 1.05);
-        addLight(ep, [3.8, 1.2, 6.2], 20); shake = Math.max(shake, 0.48);
+        hwAddLight([ep[0], ep[1], ep[2] + 3], [5.4, 1.8, 7.8], 32, 0.4, 0.35); shake = Math.max(shake, 0.48);
         hwSpawnDebris(ep[0], ep[1], ep[2], 4, 15, 0.4);
+        hwSpawnSparks(ep[0], ep[1], ep[2], 14, 18, [0.92, 0.52, 1.0]);
+        hwSpawnCrackle(ep[0], ep[1], ep[2], 8, 3.0, [0.95, 0.65, 1.0]);
+        hwSpawnCurlDust(ep[0], ep[1], ep[2], 14, 2.5, 7.5, [0.88, 0.42, 1.0]);
       }
       if (ec.t >= 1.15) {
         const sp = [ec.x - 1.0, ec.y, ec.z];
         flash.p = sp; flash.c = [4.5, 2.0, 6.5]; flash.t = 0.25;
+        hwAddLight([sp[0], sp[1], sp[2] + 3], [6.2, 2.6, 8.8], 40, 0.6, 0.25);
         ec.phase = 'split'; ec.t = 0; ec.vy = 0; ec.expAcc = 0;
       }
     }
@@ -38264,23 +38415,28 @@ function hwEnemyStep(s, dt) {
       ec.splitD += dt * 4.6;
       ec.splitA += dt * 0.48;
       ec.splitY += dt * ec.t * 5.5;
+      if (Math.random() < dt * 10) hwSpawnArc(ec.x - 1 - ec.splitD * 0.6, ec.y - ec.splitY + R(1.2), ec.z + 1, ec.x + 3 + ec.splitD * 0.6, ec.y - ec.splitY + R(1.2), ec.z + 1, [1.0, 0.85, 0.45], 0.08, 0.9);
       ec.expAcc -= dt;
       if (ec.expAcc <= 0) {
         ec.expAcc = 0.07;
         const sp = [ec.x + 1.5 + R(3.0), ec.y - ec.splitY + R(1.5), ec.z];
         spawn(1, sp, [R(2.5), 2.5 + R(2), R(2)], 1.25, 0.5, 2.2);
-        spawn(3, sp, [R(11), 2 + R(8), R(7)], 0.4, 0.09, 0.03);
+        hwSpawnCurlDust(sp[0], sp[1], sp[2], 8, 1.5, 4.5, [1.0, 0.52, 0.14]);
+        hwAddLight([sp[0], sp[1], sp[2] + 2], [4.2, 2.1, 0.6], 20, 0.22, 0.3);
       }
       if (ec.t >= 1.0) {
         const pF = [ec.x - 3.5 - ec.splitD, ec.y - ec.splitY - 1.0, ec.z];
         const pA = [ec.x + 5.0 + ec.splitD * 1.1, ec.y - ec.splitY - 1.4, ec.z];
         for (const ep of [pF, pA, [ec.x, ec.y - ec.splitY, ec.z]]) {
           explosion(ep, 2.1);
-          for (let n = 0; n < 18; n++) spawn(3, ep, [R(22), 5 + R(16), R(14)], 0.7 + Math.random() * 0.5, 0.14, 0.03);
           for (let n = 0; n < 7; n++) spawn(1, ep, [R(6), 2 + R(5), R(6)], 1.9, 1.0, 3.8);
+          hwSpawnSparks(ep[0], ep[1], ep[2], 28, 28, [1.0, 0.76, 0.28]);
+          hwSpawnCrackle(ep[0], ep[1], ep[2], 16, 5.5, [1.0, 0.9, 0.55]);
+          hwSpawnCurlDust(ep[0], ep[1], ep[2], 46, 4.2, 11.5, [1.0, 0.52, 0.14]);
         }
         flash.p = pF; flash.c = [7.5, 5.2, 2.8]; flash.t = 0.35;
-        addLight(pF, [8.0, 5.5, 2.5], 34); addLight(pA, [7.0, 4.2, 1.5], 30);
+        hwAddLight([pF[0], pF[1], pF[2] + 4], [11.5, 6.8, 2.4], 56, 1.05, 0.28);
+        hwAddLight([pA[0], pA[1], pA[2] + 4], [9.5, 4.8, 1.5], 48, 0.95, 0.28);
         hwSpawnRing(pF[0], pF[1], pF[2], 22, 0.55, [4.2, 2.6, 1.0], 0.15, 0.1);
         hwSpawnRing(pA[0], pA[1], pA[2], 19, 0.50, [3.8, 1.8, 0.6], -0.2, 0.25);
         hwSpawnDebris(pF[0], pF[1], pF[2], 22, 26, 0.5);
@@ -38293,11 +38449,13 @@ function hwEnemyStep(s, dt) {
       ec.vy -= 9.5 * dt; ec.y += ec.vy * dt; ec.pitch += 0.38 * dt; ec.roll -= 0.45 * dt;
       const fl = 0.6 + 0.9 * (ec.t / 0.9);
       ec.overEm = [0.25 * fl, 1.05 * fl, 1.85 * fl];
+      if (Math.random() < dt * 22) hwSpawnArc(ec.x + R(7), ec.y + R(2.5), ec.z + 1.5, ec.x + R(7), ec.y + R(2.5), ec.z + 1.5, [0.45, 0.95, 1.0], 0.09, 1.7);
       ec.expAcc -= dt;
       if (ec.expAcc <= 0) {
         ec.expAcc = 0.09;
         const ep = [ec.x + R(6), ec.y + R(2), ec.z];
-        spawn(3, ep, [R(12), R(10), R(8)], 0.4, 0.09, 0.03);
+        hwSpawnCurlDust(ep[0], ep[1], ep[2], 9, 2.2, 6, [0.32, 0.9, 1.0]);
+        hwAddLight([ep[0], ep[1], ep[2] + 3], [1.8, 5.4, 7.6], 30, 0.26, 0.3);
         hwSpawnDebris(ep[0], ep[1], ep[2], 3, 14, 0.3);
       }
       if (ec.t >= 0.9) {
@@ -38305,11 +38463,15 @@ function hwEnemyStep(s, dt) {
         for (const ox of [-6.5, -2, 2.5, 7]) {
           const ep = [ec.x + ox, ec.y + R(2.0), ec.z];
           explosion(ep, 2.0);
-          for (let n = 0; n < 16; n++) spawn(3, ep, [R(22), 4 + R(16), R(14)], 0.75, 0.13, 0.03);
           for (let n = 0; n < 6; n++) spawn(1, ep, [R(6), 2 + R(5), R(6)], 1.8, 0.9, 3.6);
         }
+        for (let k = 0; k < 10; k++) hwSpawnArc(ec.x + R(4), ec.y + R(2), ec.z + 2, ec.x + R(14), ec.y + R(7), ec.z + 2, [0.45, 0.96, 1.0], 0.18, 2.2);
+        hwSpawnSparks(ec.x, ec.y, ec.z, 60, 30, [0.42, 0.94, 1.0]);
+        hwSpawnCrackle(ec.x, ec.y, ec.z, 28, 7.5, [0.65, 0.98, 1.0]);
+        hwSpawnCurlDust(ec.x, ec.y, ec.z, 110, 6.0, 12.5, [0.35, 0.92, 1.0]);
         flash.p = cp; flash.c = [3.5, 6.8, 8.5]; flash.t = 0.35;
-        addLight(cp, [3.0, 6.5, 9.0], 38);
+        hwAddLight([cp[0], cp[1], cp[2] + 4], [3.2, 8.8, 12.0], 62, 1.15, 0.25);
+        hwAddLight([cp[0] + 2, cp[1] - 2, cp[2] + 3], [8.0, 4.2, 1.4], 44, 0.9, 0.3);
         hwSpawnRing(cp[0], cp[1], cp[2], 28, 0.55, [1.2, 4.2, 5.5], 0.1, 0.1);
         hwSpawnRing(cp[0], cp[1], cp[2], 20, 0.65, [4.0, 2.2, 0.8], 0.7, -0.2);
         hwSpawnDebris(cp[0], cp[1], cp[2], 44, 28, 0.45);
@@ -38321,24 +38483,29 @@ function hwEnemyStep(s, dt) {
       ec.y -= 2.2 * dt; ec.pitch += 0.24 * dt; ec.roll += 0.2 * dt;
       const k = ec.t / 0.75;
       ec.overEm = [1.4 * k + 0.4, 0.65 * k + 0.15, 2.2 * k + 0.6];
+      if (Math.random() < dt * 26) hwSpawnArc(ec.x + R(9), ec.y + R(4), ec.z + 1.5, ec.x, ec.y, ec.z + 1.5, [0.92, 0.55, 1.0], 0.08, 1.5);
       ec.expAcc -= dt;
       if (ec.expAcc <= 0) {
-        ec.expAcc = 0.05;
-        // implosion: sparks pulled INWARD toward core!
+        ec.expAcc = 0.04;
         const a = Math.random() * Math.PI * 2, rad = 9 + Math.random() * 7;
         const sx = ec.x + Math.cos(a) * rad, sy = ec.y + Math.sin(a) * rad * 0.6, sz = ec.z + R(4);
-        spawn(3, [sx, sy, sz], [(ec.x - sx) * 2.4, (ec.y - sy) * 2.4, (ec.z - sz) * 2.4], 0.42, 0.11, 0.03);
+        if (!HWS.sparks) HWS.sparks = [];
+        HWS.sparks.push({ x: sx, y: sy, z: sz, vx: (ec.x - sx) * 2.8, vy: (ec.y - sy) * 2.8, vz: (ec.z - sz) * 2.8, t: 0, max: 0.38, col: [0.92, 0.52, 1.0] });
+        hwAddLight([ec.x, ec.y, ec.z + 3], [5.5 * k + 2.0, 2.2 * k + 0.8, 8.5 * k + 3.0], 36, 0.15, 0.3);
       }
       if (ec.t >= 0.75) {
         const cp = [ec.x, ec.y, ec.z];
         for (const ox of [-7.5, -3, 0, 3.5, 7.5]) {
           const ep = [ec.x + ox, ec.y + R(2.2), ec.z];
           explosion(ep, 2.25);
-          for (let n = 0; n < 18; n++) spawn(3, ep, [R(26), 5 + R(18), R(16)], 0.8 + Math.random() * 0.45, 0.14, 0.03);
           for (let n = 0; n < 6; n++) spawn(1, ep, [R(7), 2 + R(6), R(7)], 2.0, 1.1, 4.0);
         }
+        for (let j = 0; j < 12; j++) hwSpawnArc(ec.x + R(3), ec.y + R(2), ec.z + 2, ec.x + R(16), ec.y + R(8), ec.z + 2, [0.95, 0.65, 1.0], 0.2, 2.5);
+        hwSpawnSparks(ec.x, ec.y, ec.z, 68, 34, [0.94, 0.58, 1.0]);
+        hwSpawnCrackle(ec.x, ec.y, ec.z, 32, 8.5, [1.0, 0.85, 1.0]);
+        hwSpawnCurlDust(ec.x, ec.y, ec.z, 130, 7.0, 14.0, [0.92, 0.45, 1.0]);
         flash.p = cp; flash.c = [7.5, 4.8, 9.0]; flash.t = 0.35;
-        addLight(cp, [7.5, 4.5, 9.5], 42);
+        hwAddLight([cp[0], cp[1], cp[2] + 5], [10.5, 5.2, 13.0], 70, 1.25, 0.25);
         hwSpawnRing(cp[0], cp[1], cp[2], 32, 0.58, [4.2, 1.8, 5.8], 0.12, 0.1);
         hwSpawnRing(cp[0], cp[1], cp[2], 24, 0.72, [1.5, 4.5, 5.5], -0.45, 0.35);
         hwSpawnDebris(cp[0], cp[1], cp[2], 50, 30, 0.55);
