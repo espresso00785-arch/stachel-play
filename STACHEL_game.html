@@ -36259,16 +36259,64 @@ const HW = (() => {
     if (p.E) for (let i = 0; i < nv; i++) { const e = p.E[i]; C[i * 3] = e === 1 ? 1 : e === 2 ? 2 : 0; C[i * 3 + 1] = e ? (i % 11) * 0.53 : 0; C[i * 3 + 2] = e ? 1 : 0; }
     return { m: p.m, P: p.P, N: p.N, C, U: p.U, I: p.I instanceof Uint32Array ? p.I : new Uint32Array(p.I) }; }); }
   function lightMesh() {   // emissive cubes, engine bucket format; C = [type, seed, k]
-    const L = layout().lights.concat(farLights), P = [], N = [], C = [], U = [], I = [];
+    const lay = layout(), L = lay.lights.concat(farLights);
     const F = [[[1,0,0],[0,1,0],[0,0,1]],[[-1,0,0],[0,1,0],[0,0,-1]],[[0,1,0],[0,0,1],[1,0,0]],[[0,-1,0],[0,0,-1],[1,0,0]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]];
-    const out = { warm: { P: [], N: [], C: [], U: [], I: [] }, red: { P: [], N: [], C: [], U: [], I: [] } };
-    L.forEach(([x, y, z, sz, type, red], li) => { const o = red ? out.red : out.warm, h = sz / 2;
-      for (const [n, a, b] of F) { const base = o.P.length / 3; for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { o.P.push(x + (n[0] + a[0] * su + b[0] * sv) * h, y + (n[1] + a[1] * su + b[1] * sv) * h, z + (n[2] + a[2] * su + b[2] * sv) * h); o.N.push(...n); o.C.push(type, li * 1.37, type === 0 ? 0.55 + (li % 5) * 0.12 : 1); o.U.push(0, 0); }
-        o.I.push(base, base + 1, base + 2, base, base + 2, base + 3); } });
+    const out = { warm: { P: [], N: [], C: [], U: [], I: [] }, cyan: { P: [], N: [], C: [], U: [], I: [] }, red: { P: [], N: [], C: [], U: [], I: [] } };
+    const addCube = (o, x, y, z, sz, type, seed, k) => {
+      const h = sz / 2;
+      for (const [n, a, b] of F) {
+        const base = o.P.length / 3;
+        for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          o.P.push(x + (n[0] + a[0] * su + b[0] * sv) * h, y + (n[1] + a[1] * su + b[1] * sv) * h, z + (n[2] + a[2] * su + b[2] * sv) * h);
+          o.N.push(...n); o.C.push(type, seed, k); o.U.push(0, 0);
+        }
+        o.I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    };
+    L.forEach(([x, y, z, sz, type, red], li) => {
+      const o = red ? out.red : (li % 3 === 1 ? out.cyan : out.warm);
+      addCube(o, x, y, z, sz, type, li * 1.37, type === 0 ? 0.65 + (li % 5) * 0.14 : 1.15);
+    });
+    // Highway guide beacons every 24m along both main and twin decks (amber & cyan)
+    const r = route();
+    for (let s = 40; s < r.len; s += 24) {
+      const p = pose(s), c = Math.cos(p.th), sn = Math.sin(p.th);
+      const isCyan = (Math.floor(s / 24) % 4) === 0;
+      const o = isCyan ? out.cyan : out.warm;
+      addCube(o, p.x - sn * 6.2, p.h + 0.65, p.z + c * 6.2, 0.55, 0, s * 0.11, isCyan ? 0.95 : 1.05);
+      addCube(o, p.x + sn * (6.2 + 16.3), p.h + 0.65, p.z - c * (6.2 + 16.3), 0.55, 0, s * 0.13, 0.85);
+    }
+    // Breach war-scar fire embers near the 4 wall breaches
+    const BREACH = [[3100, -6000], [6000, -3250], [0, -2050], [3150, 0]];
+    const rng = rnd(313);
+    for (const [bx, bz] of BREACH) {
+      for (let i = 0; i < 14; i++) {
+        addCube(out.red, bx + (rng() - 0.5) * 420, 6 + rng() * 38, bz + (rng() - 0.5) * 420, 2.4 + rng() * 3.0, 2, i * 1.9, 1.3);
+      }
+    }
     const pk = o => ({ P: new Float32Array(o.P), N: new Float32Array(o.N), C: new Float32Array(o.C), U: new Float32Array(o.U), I: new Uint32Array(o.I) });
-    return { warm: pk(out.warm), red: pk(out.red) };
+    return { warm: pk(out.warm), cyan: pk(out.cyan), red: pk(out.red) };
   }
-  return { lightMesh, route, pose, layout, farStatic, mergeChunk, landParts, chIdx, CH, NCH, mat };
+  function searchlightMesh() {   // soft anti-air searchlight beams rising from the 6 landmarks
+    const lay = layout(), P = [], N = [], C = [], U = [], I = [];
+    const tilts = [[0.18, 0.08], [-0.22, 0.12], [0.12, -0.2], [-0.15, -0.14], [0.24, 0.04], [-0.1, 0.22]];
+    lay.lands.forEach((l, idx) => {
+      for (let b = 0; b < 2; b++) {
+        const [tx, tz] = tilts[(idx + b * 2) % tilts.length];
+        const bx = l.x + (b ? 35 : -35), bz = l.z + (b ? -25 : 25), H = 560, r0 = 3.5, r1 = 42;
+        const dx = tx * H, dz = tz * H;
+        for (let k = 0; k < 2; k++) {
+          const base = P.length / 3, ax = k ? 0 : 1, az = k ? 1 : 0;
+          P.push(bx - ax * r0, 12, bz - az * r0,  bx + ax * r0, 12, bz + az * r0,  bx + dx + ax * r1, H, bz + dz + az * r1,  bx + dx - ax * r1, H, bz + dz - az * r1);
+          for (let v = 0; v < 4; v++) { N.push(0, 1, 0); C.push(0, idx * 1.7 + b, v < 2 ? 1.0 : 0.05); }
+          U.push(0, 0, 1, 0, 1, 1, 0, 1);
+          I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    });
+    return { P: new Float32Array(P), N: new Float32Array(N), C: new Float32Array(C), U: new Float32Array(U), I: new Uint32Array(I) };
+  }
+  return { lightMesh, searchlightMesh, route, pose, layout, farStatic, mergeChunk, landParts, chIdx, CH, NCH, mat };
 })();
 
 </script>
@@ -36640,7 +36688,7 @@ in vec3 vW,vN,vO,vC; in vec2 vUV; in vec4 vS;
 uniform sampler2D uT0,uT1,uT2; uniform float uTex,uDecal;
 uniform vec3 uCol,uEm,uCam,uSun,uSunC,uSky,uGnd,uFog,uFP,uFC,uSpP,uSpD,uSpC; uniform float uRough,uMetal,uGround,uFogD,uEmK,uExp,uGT; uniform vec2 uScr;
 uniform sampler2DShadow uSh; uniform float uShT;
-uniform float uStage,uMapOn,uEmMapOn,uOpac,uSTime,uSEmK,uVCol; uniform vec3 uSEm;
+uniform float uStage,uMapOn,uEmMapOn,uOpac,uSTime,uSEmK,uVCol,uHwGlow; uniform vec3 uSEm;
 uniform sampler2DShadow uSh2; uniform mat4 uL2; uniform vec3 uSOff; uniform float uSh2On,uSh2T;
 uniform vec3 uLP[12],uLC[12]; uniform float uLR[12]; uniform int uLN;
 out vec4 o;
@@ -36688,6 +36736,35 @@ void main(){
  col+=uEm*uEmK;
  if(uStage>.5&&uVCol<.5&&dot(uSEm,uSEm)>0.){ float k=vC.z; if(vC.x>.5&&vC.x<1.5) k=.35+3.*(.5+.5*sin(uSTime*3.5+vC.y)); else if(vC.x>1.5){ float w=sin(uSTime*17.+vC.y*4.)*sin(uSTime*6.1+vC.y); k=vC.z*(w>.72?.25:1.); }
    vec3 e=uSEm*k; if(uEmMapOn>.5) e*=texture(uT1,vUV).rgb; col+=e*uSEmK; }
+ if(uHwGlow>.5){
+   float wall=smoothstep(.45,.15,abs(N.y));
+   float inCity=step(40.,vO.x)*step(vO.x,5960.)*step(-5960.,vO.z)*step(vO.z,-40.);
+   float bd=min(min(length(vO.xz-vec2(3100.,-6000.)),length(vO.xz-vec2(6000.,-3250.))),min(length(vO.xz-vec2(0.,-2050.)),length(vO.xz-vec2(3150.,0.))));
+   float scar=1.-smoothstep(200.,1100.,bd);
+   if(wall>.05&&inCity>.5&&vO.y>5.){
+     vec2 blk=floor(vO.xz/60.);
+     float flr=floor(vO.y/4.2), fy=fract(vO.y/4.2);
+     float uCoord=(abs(N.x)>abs(N.z)?vO.z:vO.x)*.32;
+     float wu=floor(uCoord), fx=fract(uCoord);
+     float cell=h2(vec2(wu+blk.x*19.,flr+blk.y*31.));
+     float litBand=step(.48,h2(vec2(flr*.7+blk.x,blk.y*3.)));
+     float alive=step(.36+scar*.38,cell)*litBand;
+     float mask=smoothstep(.18,.26,fx)*smoothstep(.88,.80,fx)*smoothstep(.24,.34,fy)*smoothstep(.84,.74,fy);
+     float flk=cell>.91?(sin(uSTime*14.+cell*40.)>.4?1.:.2):1.;
+     vec3 wc=vO.x<2000.?vec3(1.15,.68,.22):vO.z<-3500.?vec3(.38,.78,1.15):vO.x>3800.?vec3(.32,.92,.88):vec3(.88,.95,1.1);
+     if(cell>.86) wc=mix(wc,vec3(1.2,.78,.28),.65);
+     col+=wc*alive*mask*flk*wall*(.72-.35*scar);
+     // Horizontal neon crown / mid-rise trim lines
+     float band=step(.90,h2(vec2(flr,blk.x+blk.y*7.)))*smoothstep(.35,.0,abs(fy-.5));
+     vec3 nc=vO.x<2000.?vec3(1.4,.55,.15):vec3(.25,.95,1.35);
+     col+=nc*band*wall*(1.-scar*.6)*.85;
+   }
+   // War-scarred fire glow near the 4 wall breaches
+   if(scar>.02){
+     float pulse=.75+.25*sin(uSTime*4.2+vO.x*.02+vO.z*.02);
+     col+=vec3(1.45,.42,.08)*scar*scar*pulse*smoothstep(95.,0.,vO.y)*.55;
+   }
+ }
  float dist=length(vW-uCam); float fg=1.-exp(-dist*uFogD); fg*=mix(1.,.55,clamp(vW.y/40.,0.,1.));
  col=mix(col,uFog,clamp(fg,0.,1.));
  o=vec4(pow(aces(col*uExp),vec3(1./2.2)),alpha);
@@ -37958,7 +38035,14 @@ function stgDraw(P, setM) {
 }
 /* ================= ステージ後半: 都市上層ハイウェイ（地図の経路をたどる。世界を経路の接線に合わせて回し、自機の戦闘フレームはそのまま） ================= */
 const HWS = { on: false, X0: 1e9, v: 0, gpu: null, chunks: new Map(), queue: [], lands: [], tex: new Map(), mats: {} };
-ENVS.hwN = Object.assign({}, ENVS.cityN, { night: 0.8 });   // murky air: the moon, no stars
+ENVS.hwN = Object.assign({}, ENVS.cityN, {
+  sunC: [0.42, 0.52, 0.74],
+  sky:  [0.10, 0.145, 0.23],
+  fog:  [0.032, 0.056, 0.105],
+  zen:  [0.007, 0.014, 0.034],
+  exp:  1.75,
+  night: 0.85
+});   // living cyber-metropolis night glow
 const HW_SUN = MT.nrm([0.45, 0.36, -0.82]);   // the moon: low over the north-east wall
 window.__hws = HWS;
 const hwBossHidden = () => HWS.on && STG.off - HWS.X0 > -150;
@@ -37988,7 +38072,10 @@ function hwInit() {
   HWS.boxes = hwUp(flat(BP, BC), BVC);
   HWS.lands = L.lands.map(l => Object.assign({}, l, { hi: null, lo: null }));
   const LM = HW.lightMesh(), lm = em => ({ col: [0.05, 0.04, 0.03], rough: 1, metal: 0, em, opac: 1, map: null, emMap: null, vc: 0 });
-  HWS.lights = [hwUp(LM.warm, lm([2.6, 1.35, 0.5])), hwUp(LM.red, lm([3.2, 0.35, 0.25]))];
+  HWS.cityLights = [hwUp(LM.warm, lm([2.8, 1.55, 0.55])), hwUp(LM.cyan, lm([0.65, 2.35, 3.1])), hwUp(LM.red, lm([3.4, 0.42, 0.28]))];
+  if (HW.searchlightMesh) {
+    HWS.beams = hwUp(HW.searchlightMesh(), { col: [0.05, 0.08, 0.12], rough: 1, metal: 0, em: [0.42, 0.72, 1.05], opac: 0.16, map: null, emMap: null, vc: 0 });
+  }
   hwEnemyInit();
   HWS.gpu = { ms: Math.round(performance.now() - t0) }; return true; }
 // Simplified gameplay hitboxes (enemy-local XY): weak points use generous invisible boxes; fine surrounding parts pass bullets through; only major armor blocks shield bullets.
@@ -38771,14 +38858,17 @@ function hwDraw(P, setM) {
     if (m.map) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.map)); } if (m.emMap) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, HWS.tex.get(m.emMap)); } };
   const one = g => { if (!g.m) return; bindM(g.m); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); };
   const vis = new Map(); for (const [ci, ch] of HWS.chunks) { const dx = ch.cx - p.x, dz = ch.cz - p.z; if (hwInView(dx, dz, p.vth)) vis.set(ci, Math.hypot(dx, dz)); }
-  const pass = alpha => { setM(Mf); if (!alpha) { one(HWS.far);
+  const pass = alpha => { setM(Mf); gl.uniform1f(u.uHwGlow, 1); if (!alpha) { one(HWS.far);
       let st = -1, n = 0; const flush = () => { if (n) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, st * 4); } n = 0; st = -1; };
       one(Object.assign({}, HWS.boxes, { n: 0 }));   // binds material + VAO
       HWS.boxR.forEach(([a, c], ci) => { if (!c) return; if (vis.has(ci)) { flush(); return; } if (st >= 0 && st + n === a) n += c; else { flush(); st = a; n = c; } }); flush(); }
     const byM = new Map(), addG = arr => { for (const g of arr) if (g.m && (g.m.opac < 0.999) === alpha) { let l = byM.get(g.m); if (!l) { l = []; byM.set(g.m, l); } l.push(g); } };
     for (const [ci, d] of vis) { const ch = HWS.chunks.get(ci); addG(ch.base); if (d < 1800) addG(ch.detail); }
     for (const [m, list] of byM) { bindM(m); for (const g of list) { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
+    if (!alpha && HWS.cityLights) for (const g of HWS.cityLights) one(g);
     for (const l of HWS.lands) { const set = l.useHi && l.hi ? l.hi : l.lo; if (!set) continue; setM(mul(Mf, l.M)); for (const g of set) if (g.m && (g.m.opac < 0.999) === alpha) one(g); }
+    if (alpha && HWS.beams) { setM(Mf); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); one(HWS.beams); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+    gl.uniform1f(u.uHwGlow, 0);
     if (HWS.en && HWS.en.cur && HWS.enGpu && HWS.enGpu[HWS.en.cur.id]) {
       const ec = HWS.en.cur, gpu = HWS.enGpu[ec.id], W = hwEnPose(ec, gpu);
       for (const nd of gpu.nodes) {
