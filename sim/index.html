@@ -595,7 +595,7 @@
         const pm = nd.parent ? Wm.get(nd.parent) : rootM;
         let anim = null;
         const id = nd.id;
-        if (id === 'waist_core_pivot') anim = rZ(waistPitch);
+        if (id === 'waist_core_pivot' || id === 'core_pitch_pivot') anim = rZ(waistPitch);
         else if (id === 'shoulder_binder_R') anim = mul(rZ(wingPitch), rX(-wingSpread));
         else if (id === 'shoulder_binder_L') anim = mul(rZ(wingPitch), rX(wingSpread));
         else if (id === 'shoulder_cannon_barrel_R') anim = tM(-(p.recR || 0), 0, 0);

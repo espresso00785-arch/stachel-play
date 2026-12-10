@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
-  <title>P-01 重機動フライトユニット（自機） — STACHEL PLAYER AERIAL UNIT</title>
+  <title>P-01 上半身フライトユニット（腰下切除） — STACHEL PLAYER AERIAL UNIT</title>
   <style>
     :root {
       --panel-bg: rgba(11, 17, 29, 0.86);
@@ -429,8 +429,8 @@
     <div class="title-line">
       <div class="title-left">
         <span class="badge-id">P-01</span>
-        <span class="badge-ver">自機 / 右向き(+X)</span>
-        <h1>重機動フライトユニット / モビルアーマー</h1>
+        <span class="badge-ver">上半身単体 / 右向き(+X)</span>
+        <h1>重機動フライトユニット（腰下切除）</h1>
       </div>
       <button id="btn-hud-collapse" class="hud-collapse-btn" type="button" title="パネル折りたたみ">▼</button>
     </div>
@@ -489,20 +489,12 @@
         <input id="sl-thruster-down" type="range" min="-10" max="75" step="1" value="0" />
       </div>
       <div class="rig-row">
-        <div class="slider-meta"><span>腰ジョイント 前傾角</span><span class="val" id="val-waist-pitch">0°</span></div>
+        <div class="slider-meta"><span>機体ピッチ角 (前傾)</span><span class="val" id="val-waist-pitch">0°</span></div>
         <input id="sl-waist-pitch" type="range" min="-20" max="22" step="1" value="0" />
       </div>
       <div class="rig-row">
         <div class="slider-meta"><span>機体ロール (バンク)</span><span class="val" id="val-waist-roll">0°</span></div>
         <input id="sl-waist-roll" type="range" min="-28" max="28" step="1" value="0" />
-      </div>
-      <div class="rig-row">
-        <div class="slider-meta"><span>スカート装甲 展開度</span><span class="val" id="val-skirt-flare">0°</span></div>
-        <input id="sl-skirt-flare" type="range" min="-6" max="24" step="1" value="0" />
-      </div>
-      <div class="rig-row">
-        <div class="slider-meta"><span>下部スカート 前後スイング</span><span class="val" id="val-skirt-swing">0°</span></div>
-        <input id="sl-skirt-swing" type="range" min="-14" max="22" step="1" value="0" />
       </div>
       <div class="rig-row">
         <div class="slider-meta"><span>スラスター出力</span><span class="val" id="val-thrust">45%</span></div>
@@ -525,7 +517,7 @@
       <button class="cam-btn" data-cam="rear" type="button">真後ろ (背面確認)</button>
       <button class="cam-btn" data-cam="rearDiag" type="button">背面スラスター</button>
       <button class="cam-btn" data-cam="cockpitClose" type="button">機首・肩砲拡大</button>
-      <button class="cam-btn" data-cam="skirtClose" type="button">スカート噴射口拡大</button>
+      <button class="cam-btn" data-cam="bellyClose" type="button">機体下面・スラスター</button>
     </div>
     <div class="dock-row">
       <button id="btn-flight-mode" class="cam-btn cyan-btn active-cyan" type="button">飛行: ホバー待機</button>
@@ -1325,19 +1317,15 @@
       playerRoot.name = 'P01_HeavyFlightUnit';
       scene.add(playerRoot);
 
-      const WX = 0.36, WY = -0.24;
+      const WX = 0.36, WY = -0.24, Y_SHIFT = -0.55;
       const waistPivot = new THREE.Group();
-      waistPivot.name = 'waist_core_pivot';
-      waistPivot.position.set(WX, WY, 0);
+      waistPivot.name = 'core_pitch_pivot';
+      waistPivot.position.set(WX, WY + Y_SHIFT, 0);
       playerRoot.add(waistPivot);
 
       const upperTorso = new THREE.Group();
       upperTorso.name = 'upper_torso_group';
       waistPivot.add(upperTorso);
-
-      const lowerPelvis = new THREE.Group();
-      lowerPelvis.name = 'lower_pelvis_skirt_group';
-      playerRoot.add(lowerPelvis);
 
       const weaponMuzzles = [];
 
@@ -1362,15 +1350,16 @@
       ];
       addPart(fuselage, createSplineLoft(noseStations, 5, { creaseDeg: 40 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'fuselage_nose_hull');
 
-      // Lower Chin Prow & Gunmetal Sensor Wedge connecting nose smoothly down into waist front!
+      // Streamlined Ventral Chin Keel & Sensor Wedge (fused flush into fuselage belly after lower-body removal!)
       const chinStations = [
-        { c: [0.92, -0.09, 0], pts: makeSymProfile([[0, 0.035], [0.075, 0.02], [0.088, -0.025], [0.048, -0.052], [0, -0.058]], 3, 0.22) },
-        { c: [0.70, -0.15, 0], pts: makeSymProfile([[0, 0.075], [0.135, 0.045], [0.155, -0.035], [0.098, -0.105], [0, -0.128]], 3, 0.22) },
-        { c: [0.50, -0.18, 0], pts: makeSymProfile([[0, 0.095], [0.155, 0.055], [0.175, -0.045], [0.112, -0.135], [0, -0.168]], 3, 0.22) },
-        { c: [0.32, -0.14, 0], pts: makeSymProfile([[0, 0.075], [0.125, 0.040], [0.138, -0.030], [0.085, -0.095], [0, -0.115]], 3, 0.22) }
+        { c: [ 0.96, -0.065, 0], pts: makeSymProfile([[0, 0.030], [0.065, 0.018], [0.078, -0.014], [0.042, -0.032], [0, -0.035]], 3, 0.22) },
+        { c: [ 0.72, -0.065, 0], pts: makeSymProfile([[0, 0.065], [0.125, 0.038], [0.140, -0.024], [0.085, -0.072], [0, -0.082]], 3, 0.22) },
+        { c: [ 0.44,  0.005, 0], pts: makeSymProfile([[0, 0.075], [0.145, 0.045], [0.158, -0.025], [0.095, -0.072], [0, -0.082]], 3, 0.22) },
+        { c: [ 0.16,  0.125, 0], pts: makeSymProfile([[0, 0.065], [0.118, 0.035], [0.128, -0.018], [0.075, -0.048], [0, -0.055]], 3, 0.22) },
+        { c: [-0.08,  0.285, 0], pts: makeSymProfile([[0, 0.045], [0.072, 0.022], [0.080, -0.010], [0.045, -0.022], [0, -0.025]], 3, 0.22) }
       ];
       addPart(fuselage, createSplineLoft(chinStations, 4, { creaseDeg: 38 }), M.blueDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'nose_chin_keel');
-      addPart(fuselage, beveledBox(0.24, 0.095, 0.16, 0.014, 2), M.silverHousing, [0.72, -0.15, 0], [0, 0, 0.36]);
+      addPart(fuselage, beveledBox(0.22, 0.068, 0.14, 0.012, 2), M.silverHousing, [0.76, -0.105, 0], [0, 0, 0.14], [1, 1, 1], 'ventral_sensor_wedge');
 
       // Tall Swept Central Dorsal Stabilizer Crest (Front View central spire + Side View upper crest + Top View dorsal tail!)
       const dorsalStations = [
@@ -1517,48 +1506,6 @@
       // Internal rear fuselage bulkhead bridging central hull and side collar blocks (seals rear-view seam gaps)
       addPart(fuselage, beveledBox(0.30, 0.24, 0.54, 0.016, 2), M.frameDark, [0.06, 0.40, 0], [0, 0, 0.22], [1, 1, 1], 'fuselage_rear_bulkhead');
       addPart(fuselage, beveledBox(0.10, 0.16, 0.14, 0.010, 1), M.frameDark, [-0.24, 0.58, 0], [0, 0, 0.32], [1, 1, 1], 'fuselage_tail_cap_housing');
-
-      /* -----------------------------------------------------------------------
-       * B. FORWARD-INCLINED ARTICULATED WAIST SPINE & CHAMPAGNE-TAN COLLAR
-       * ----------------------------------------------------------------------- */
-      const waistMech = new THREE.Group();
-      waistMech.name = 'waist_mechanical_spine';
-      waistPivot.add(waistMech);
-
-      // Forward-inclined segmented gunmetal waist spine matching Side View's predatory forward lean!
-      const waistSpineStations = [
-        { c: [ 0.11,  0.29, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.29], [0.21, 0.21], [0.28,  0.00], [0.20, -0.22], [0, -0.27]], 3, 0.25) },
-        { c: [ 0.06,  0.12, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.24], [0.18, 0.16], [0.24, -0.02], [0.17, -0.19], [0, -0.23]], 3, 0.25) },
-        { c: [ 0.01, -0.05, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.23], [0.17, 0.15], [0.23, -0.02], [0.17, -0.18], [0, -0.22]], 3, 0.25) },
-        { c: [ 0.00, -0.22, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.28], [0.22, 0.19], [0.29, -0.01], [0.21, -0.21], [0, -0.25]], 3, 0.25) }
-      ];
-      addPart(waistMech, createSplineLoft(waistSpineStations, 4, { creaseDeg: 38 }), M.frameDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'waist_inner_column');
-
-      // Sculpted V-shaped front abdominal armor plates (blue upper chin/sternum V + dark gunmetal lower V ribs!)
-      for (let tier = 0; tier < 3; tier++) {
-        const ty = 0.16 - tier * 0.105;
-        const tx = 0.27 - tier * 0.045;
-        const matTier = tier === 0 ? M.blueMain : M.frameDark;
-        const vPlate = extrudeXY([
-          [0, -0.09], [0.19 - tier * 0.015, 0.045], [0.16 - tier * 0.015, 0.10],
-          [0, -0.012], [-0.16 + tier * 0.015, 0.10], [-0.19 + tier * 0.015, 0.045]
-        ], 0.19, 0.012, 2);
-        vPlate.rotateY(Math.PI / 2);
-        addPart(waistMech, vPlate, matTier, [tx, ty, 0], [0, 0, -0.32]);
-      }
-
-      for (const sz of [1, -1]) {
-        addHydraulicStrut(waistMech, [0.12, 0.22, sz * 0.22], [0.04, -0.18, sz * 0.26], 0.028);
-        addHydraulicStrut(waistMech, [-0.06, 0.20, sz * 0.18], [-0.13, -0.18, sz * 0.22], 0.030);
-      }
-
-      const tanCollarGeoR = createSplineLoft([
-        { c: [ 0.56, -0.51, 0.09], pts: makeClosedProfile([[0.065, 0.065], [0.075, -0.055], [-0.065, -0.065], [-0.075, 0.055]], 2, 0.25) },
-        { c: [ 0.44, -0.43, 0.24], pts: makeClosedProfile([[0.075, 0.078], [0.085, -0.065], [-0.075, -0.075], [-0.080, 0.068]], 2, 0.25) },
-        { c: [ 0.28, -0.36, 0.36], pts: makeClosedProfile([[0.075, 0.078], [0.085, -0.065], [-0.075, -0.075], [-0.080, 0.068]], 2, 0.25) },
-        { c: [ 0.08, -0.37, 0.31], pts: makeClosedProfile([[0.062, 0.065], [0.070, -0.055], [-0.062, -0.060], [-0.065, 0.058]], 2, 0.25) }
-      ], 4, { creaseDeg: 36, autoFrame: true, uHint: [0, 1, 0] });
-      addSymPart(lowerPelvis, lowerPelvis, tanCollarGeoR, M.collarTan, [0, 0, 0], [0, 0, 0], 'waist_tan_collar');
 
       /* -----------------------------------------------------------------------
        * C. PAIR OF HIGH-MOBILITY SHOULDER WING BINDERS (`shoulder_binder_R / L`)
@@ -1835,340 +1782,6 @@
         });
       }
 
-      /* -----------------------------------------------------------------------
-       * D. LOWER SKIRT THRUSTER UNIT (FULL 3D THICKNESS & TRUE 3-VIEW ALIGNMENT!)
-       * ----------------------------------------------------------------------- */
-      const skirtPetals = {
-        frontCenter: null,
-        frontSide: [],
-        lateral: [],
-        underLeg: [],
-        rearTail: null
-      };
-
-      const pelvisCore = new THREE.Group();
-      pelvisCore.name = 'pelvis_core';
-      lowerPelvis.add(pelvisCore);
-
-      addPart(pelvisCore, beveledBox(0.62, 0.38, 0.56, 0.025, 2), M.frameDark, [0.24, -0.56, 0]);
-      // Recessed rear-lower internal pelvis manifold sealing hollow pass-through visible from rear/low angles
-      addPart(pelvisCore, beveledBox(0.58, 0.34, 0.54, 0.020, 2), M.frameDark, [0.04, -0.82, 0], [0, 0, 0.16], [1, 1, 1], 'pelvis_rear_manifold');
-      addPart(pelvisCore, beveledBox(0.46, 0.22, 0.48, 0.016, 2), M.frameBlack, [-0.26, -0.78, 0], [0, 0, 0.26], [1, 1, 1], 'pelvis_rear_baffle');
-      const pelvisSilverGeo = createSplineLoft([
-        { c: [0.56, -0.46, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.115, 0.12], [0.135, -0.04], [0.09, -0.14], [0, -0.16]], 3, 0.22) },
-        { c: [0.64, -0.60, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.18], [0.118, 0.13], [0.138, -0.04], [0.09, -0.15], [0, -0.17]], 3, 0.22) },
-        { c: [0.67, -0.74, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.12], [0.082, 0.09], [0.095, -0.03], [0.06, -0.10], [0, -0.12]], 3, 0.22) }
-      ], 4, { creaseDeg: 36 });
-      addPart(pelvisCore, pelvisSilverGeo, M.silverHousing, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'pelvis_silver_block');
-
-      const frontCenterSkirt = new THREE.Group();
-      frontCenterSkirt.name = 'skirt_front_center';
-      frontCenterSkirt.position.set(0.66, -0.64, 0);
-      lowerPelvis.add(frontCenterSkirt);
-      skirtPetals.frontCenter = frontCenterSkirt;
-
-      const daggerStations = [
-        { c: [-0.02,  0.04, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.140, 0.08], [0.162, -0.05], [0.110, -0.15], [0, -0.17]], 3, 0.22) },
-        { c: [ 0.04, -0.18, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.19], [0.138, 0.09], [0.158, -0.06], [0.105, -0.17], [0, -0.19]], 3, 0.22) },
-        { c: [ 0.03, -0.44, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.112, 0.07], [0.126, -0.05], [0.082, -0.14], [0, -0.16]], 3, 0.22) },
-        { c: [ 0.00, -0.64, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.10], [0.068, 0.045], [0.075, -0.03], [0.048, -0.09], [0, -0.10]], 3, 0.22) },
-        { c: [-0.03, -0.80, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.028], [0.020, 0.014], [0.022, -0.012], [0.014, -0.024], [0, -0.028]], 3, 0.22) }
-      ];
-      addPart(frontCenterSkirt, createSplineLoft(daggerStations, 4, { creaseDeg: 38 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'front_center_dagger_blade');
-      for (const sz of [1, -1]) {
-        addPart(frontCenterSkirt, beveledBox(0.06, 0.026, 0.022, 0.004, 1), M.emitCyan, [0.13, -0.22, sz * 0.135], [0, sz * 0.42, -0.45]);
-      }
-
-      // 3) Thick 3D Front-Side White-Trimmed Chevron Skirt Petals (offset white chevron +8mm outward so ZERO z-fighting!)
-      const FSX = 0.48, FSY = -0.50, FSZ = 0.28;
-      const toFS = (wx, wy, wz) => [wx - FSX, wy - FSY, wz - FSZ];
-      const uFS = [-0.35, 0, 0.94];
-      const vFS = [ 0.94, 0.10, 0.35];
-
-      const frontSideMainGeoR = createSplineLoft([
-        { c: toFS(0.46, -0.46, 0.25), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.10, 0.09], [0.12, -0.08], [-0.09, -0.09], [-0.10, 0.08]], 2, 0.22) },
-        { c: toFS(0.54, -0.68, 0.33), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.16, 0.11], [0.18, -0.10], [-0.14, -0.11], [-0.15, 0.10]], 2, 0.22) },
-        { c: toFS(0.53, -0.96, 0.38), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.16, 0.11], [0.18, -0.10], [-0.15, -0.11], [-0.16, 0.10]], 2, 0.22) },
-        { c: toFS(0.49, -1.24, 0.365), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.098, 0.08], [0.108, -0.07], [-0.10, -0.08], [-0.11, 0.07]], 2, 0.22) },
-        { c: toFS(0.45, -1.42, 0.34), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.022, 0.024], [0.024, -0.022], [-0.022, -0.024], [-0.024, 0.022]], 2, 0.22) }
-      ], 4, { creaseDeg: 38 });
-
-      const frontSideWhiteGeoR = createSplineLoft([
-        { c: toFS(0.49, -0.88, 0.542), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.038, 0.126], [0.042, -0.102], [-0.028, -0.102], [-0.028, 0.126]], 2, 0.2) },
-        { c: toFS(0.48, -1.04, 0.514), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.044, 0.128], [0.048, -0.105], [-0.032, -0.105], [-0.032, 0.128]], 2, 0.2) },
-        { c: toFS(0.47, -1.25, 0.452), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.040, 0.104], [0.044, -0.088], [-0.030, -0.088], [-0.030, 0.104]], 2, 0.2) },
-        { c: toFS(0.45, -1.45, 0.345), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.032, 0.040], [0.034, -0.036], [-0.028, -0.036], [-0.028, 0.040]], 2, 0.2) }
-      ], 4, { creaseDeg: 36 });
-
-      const frontSideMainGeoL = mirrorGeometryZ(frontSideMainGeoR);
-      const frontSideWhiteGeoL = mirrorGeometryZ(frontSideWhiteGeoR);
-
-      for (const sz of [1, -1]) {
-        const sTag = sz > 0 ? 'R' : 'L';
-        const fsPivot = new THREE.Group();
-        fsPivot.name = `skirt_front_side_${sTag}`;
-        fsPivot.position.set(FSX, FSY, sz * FSZ);
-        lowerPelvis.add(fsPivot);
-        skirtPetals.frontSide.push({ node: fsPivot, side: sz });
-
-        addPart(fsPivot, sz > 0 ? frontSideMainGeoR : frontSideMainGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_front_side_armor_${sTag}`);
-        addPart(fsPivot, sz > 0 ? frontSideWhiteGeoR : frontSideWhiteGeoL, M.whiteTrim, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_front_side_chevron_${sTag}`);
-
-        // Flush forward-facing gold louver intake seated on front-side skirt upper panel above white chevron
-        const chevVent = buildLouverIntake(0.115, 0.072, 0.026, 3, M.goldAccent);
-        chevVent.position.set(0.642 - FSX, -0.785 - FSY, sz * (0.398 - FSZ));
-        const cvX = new THREE.Vector3(0.935, 0.020, sz * 0.354).normalize();
-        const cvUp = new THREE.Vector3(0.04, 1.0, sz * 0.10);
-        const cvY = cvUp.clone().addScaledVector(cvX, -cvUp.dot(cvX)).normalize();
-        const cvZ = new THREE.Vector3().crossVectors(cvX, cvY).normalize();
-        chevVent.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(cvX, cvY, cvZ));
-        fsPivot.add(chevVent);
-      }
-
-      // 4) Flared 3-Nozzle Lateral Thruster Binders (`skirt_side_thruster_R / L`)
-      // Sculpted with the 3 teardrop blue booster pods mounted ON THE OUTER/UPPER SURFACE of the skirt wing
-      // so all 3 pods + white collars + ribbed bells pop in Front View, Side View, AND Top View!
-      const LSX = 0.20, LSY = -0.42, LSZ = 0.38;
-      const toLS = (wx, wy, wz) => [wx - LSX, wy - LSY, wz - LSZ];
-
-      const uLatChord = [0.92, -0.22, -0.32];
-      const vLatThick = [0.24,  0.76,  0.60];
-
-      const lateralSkirtGeoR = createSplineLoft([
-        { c: toLS( 0.18, -0.42, 0.40), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.20, 0.055], [0.22, -0.055], [-0.18, -0.060], [-0.20, 0.050]], 2, 0.25) },
-        { c: toLS( 0.10, -0.62, 0.60), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.24, 0.062], [0.26, -0.060], [-0.20, -0.065], [-0.22, 0.055]], 2, 0.25) },
-        { c: toLS(-0.04, -0.88, 0.80), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.24, 0.062], [0.26, -0.060], [-0.20, -0.065], [-0.22, 0.055]], 2, 0.25) },
-        { c: toLS(-0.24, -1.16, 1.00), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.18, 0.052], [0.20, -0.048], [-0.16, -0.052], [-0.18, 0.045]], 2, 0.25) },
-        { c: toLS(-0.44, -1.36, 1.15), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.10, 0.038], [0.11, -0.034], [-0.09, -0.038], [-0.10, 0.034]], 2, 0.25) },
-        { c: toLS(-0.56, -1.49, 1.24), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.025, 0.018], [0.028, -0.016], [-0.025, -0.018], [-0.028, 0.016]], 2, 0.25) }
-      ], 5, { creaseDeg: 38 });
-      const lateralSkirtGeoL = mirrorGeometryZ(lateralSkirtGeoR);
-
-      const innerAftPetalGeoR = createSplineLoft([
-        { c: toLS( 0.04, -0.42, 0.36), pts: makeClosedProfile([[0.08, 0.05], [0.09, -0.04], [-0.08, -0.05], [-0.09, 0.04]], 2, 0.22) },
-        { c: toLS(-0.28, -0.56, 0.44), pts: makeClosedProfile([[0.11, 0.06], [0.12, -0.05], [-0.11, -0.06], [-0.12, 0.05]], 2, 0.22) },
-        { c: toLS(-0.72, -0.76, 0.46), pts: makeClosedProfile([[0.09, 0.05], [0.10, -0.04], [-0.09, -0.05], [-0.10, 0.04]], 2, 0.22) },
-        { c: toLS(-1.12, -0.92, 0.42), pts: makeClosedProfile([[0.025, 0.02], [0.028, -0.018], [-0.025, -0.02], [-0.028, 0.018]], 2, 0.22) }
-      ], 4, { creaseDeg: 38, autoFrame: true, uHint: [0, 0, 1] });
-      const innerAftPetalGeoL = mirrorGeometryZ(innerAftPetalGeoR);
-
-      // 3 Staggered Booster Fairings & Rocket Bells mounted proudly on the OUTER face of the lateral skirt!
-      // Visible as 3 stacked angled pods in Side View, 3 outer bells along skirt edge in Front View, and 3 fanned bells in Top View!
-      const latPodSpecs = [
-        // Pod 0: Upper Booster
-        { pStart: [ 0.04, -0.54, 0.64], pEnd: [-0.46, -0.76, 0.84], rPod: 0.090, rBell: 0.124, lenBell: 0.24 },
-        // Pod 1: Middle Booster
-        { pStart: [-0.01, -0.70, 0.78], pEnd: [-0.46, -0.94, 0.96], rPod: 0.094, rBell: 0.128, lenBell: 0.25 },
-        // Pod 2: Lower-Outer Booster (peeking clearly out above the razor spike!)
-        { pStart: [-0.08, -0.88, 0.90], pEnd: [-0.46, -1.12, 1.05], rPod: 0.090, rBell: 0.124, lenBell: 0.24 }
-      ];
-
-      const latPodGeosR = latPodSpecs.map((sp) => {
-        const s0 = toLS(...sp.pStart);
-        const s1 = toLS(...sp.pEnd);
-        const sm = [(s0[0] + s1[0]) * 0.5, (s0[1] + s1[1]) * 0.5, (s0[2] + s1[2]) * 0.5];
-        const r = sp.rPod;
-        return {
-          fairingR: createSplineLoft([
-            { c: s0, pts: makeSymProfile([[0, r * 0.58], [r * 0.55, r * 0.32], [r * 0.58, -r * 0.32], [0, -r * 0.50]], 4, 0.4) },
-            { c: sm, pts: makeSymProfile([[0, r * 1.08], [r * 0.96, r * 0.68], [r * 1.02, -r * 0.42], [0, -r * 0.84]], 4, 0.4) },
-            { c: s1, pts: makeSymProfile([[0, r * 1.04], [r * 0.94, r * 0.65], [r * 0.98, -r * 0.52], [0, -r * 0.94]], 4, 0.4) }
-          ], 4, { creaseDeg: 45, autoFrame: true, uHint: [0, 0, 1] })
-        };
-      });
-      const latPodGeosL = latPodGeosR.map((g) => ({ fairingL: mirrorGeometryZ(g.fairingR) }));
-
-      for (const sz of [1, -1]) {
-        const sTag = sz > 0 ? 'R' : 'L';
-        const latPivot = new THREE.Group();
-        latPivot.name = `skirt_side_thruster_${sTag}`;
-        latPivot.position.set(LSX, LSY, sz * LSZ);
-        lowerPelvis.add(latPivot);
-        skirtPetals.lateral.push({ node: latPivot, side: sz });
-
-        // Mechanical root hinge joint tucked at lateral skirt attachment point
-        addPart(latPivot, new THREE.CylinderGeometry(0.058, 0.058, 0.11, 18), M.frameDark, [0, 0, -sz * 0.03], [Math.PI / 2, 0, 0]);
-        addPart(latPivot, sz > 0 ? lateralSkirtGeoR : lateralSkirtGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_lateral_wing_${sTag}`);
-        addPart(latPivot, sz > 0 ? innerAftPetalGeoR : innerAftPetalGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_inner_aft_petal_${sTag}`);
-
-        // Flush surface-aligned brushed-silver hip armor cap at upper root of lateral skirt wing
-        const latSilverCap = new THREE.Mesh(beveledBox(0.115, 0.036, 0.105, 0.008, 2), M.silverHousing);
-        latSilverCap.castShadow = true;
-        latSilverCap.receiveShadow = true;
-        latSilverCap.position.set(0.155 - LSX, -0.478 - LSY, sz * (0.535 - LSZ));
-        const lsY = new THREE.Vector3(0.359, 0.614, sz * 0.703).normalize();
-        const lsChord = new THREE.Vector3(0.92, -0.22, -sz * 0.32);
-        const lsX = lsChord.clone().addScaledVector(lsY, -lsChord.dot(lsY)).normalize();
-        const lsZ = new THREE.Vector3().crossVectors(lsX, lsY).normalize();
-        latSilverCap.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lsX, lsY, lsZ));
-        latPivot.add(latSilverCap);
-
-        // Flush surface-aligned white ceramic leading-edge accent strake on lower lateral skirt wing
-        const latWhiteStrake = new THREE.Mesh(beveledBox(0.210, 0.022, 0.042, 0.004, 1), M.whiteTrim);
-        latWhiteStrake.castShadow = true;
-        latWhiteStrake.receiveShadow = true;
-        latWhiteStrake.position.set(-0.260 - LSX, -1.168 - LSY, sz * (1.056 - LSZ));
-        const lwY = new THREE.Vector3(0.370, 0.255, sz * 0.894).normalize();
-        const lwSweep = new THREE.Vector3(-0.170, -0.182, sz * 0.126);
-        const lwX = lwSweep.clone().addScaledVector(lwY, -lwSweep.dot(lwY)).normalize();
-        const lwZ = new THREE.Vector3().crossVectors(lwX, lwY).normalize();
-        latWhiteStrake.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lwX, lwY, lwZ));
-        latPivot.add(latWhiteStrake);
-
-        latPodSpecs.forEach((sp, idx) => {
-          addPart(latPivot, sz > 0 ? latPodGeosR[idx].fairingR : latPodGeosL[idx].fairingL, M.blueLight, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_pod_fairing_${sTag}_${idx}`);
-
-          const dirVec = new THREE.Vector3(
-            sp.pEnd[0] - sp.pStart[0],
-            sp.pEnd[1] - sp.pStart[1],
-            sz * (sp.pEnd[2] - sp.pStart[2])
-          ).normalize();
-
-          const podMount = new THREE.Group();
-          podMount.position.set(sp.pEnd[0] - LSX, sp.pEnd[1] - LSY, sz * (sp.pEnd[2] - LSZ));
-          podMount.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dirVec);
-          latPivot.add(podMount);
-
-          addPart(podMount, new THREE.CylinderGeometry(sp.rPod * 1.02, sp.rPod * 1.00, 0.065, 28), M.whiteTrim, [0, 0.02, 0]);
-
-          const bell = buildRocketNozzle({
-            rBase: sp.rPod * 0.94,
-            rExit: sp.rBell,
-            len: sp.lenBell,
-            radialSegs: 32,
-            ribs: 14,
-            matBell: M.nozzleMetal,
-            plumeLen: 0.34,
-            name: `nozzle_skirt_lat_${sTag}_${idx}`
-          });
-          bell.position.set(0, -0.02, 0);
-          podMount.add(bell);
-        });
-      }
-
-      // 5) Concealed Under-Skirt Heavy Vector Booster Pods (`under_booster_leg_R / L`, pivoted at hip drum root!)
-      const ULX = 0.18, ULY = -0.84, ULZ = 0.41;
-      const toUL = (wx, wy, wz) => [wx - ULX, wy - ULY, wz - ULZ];
-
-      const underPodArmorGeoR = createSplineLoft([
-        { c: toUL( 0.36, -1.04, 0.47), pts: makeSymProfile([[0, 0.12], [0.12, 0.085], [0.14, -0.03], [0.10, -0.13], [0, -0.15]], 4, 0.35) },
-        { c: toUL( 0.18, -1.16, 0.48), pts: makeSymProfile([[0, 0.15], [0.14, 0.10], [0.16, -0.03], [0.115, -0.15], [0, -0.17]], 4, 0.35) },
-        { c: toUL(-0.08, -1.18, 0.47), pts: makeSymProfile([[0, 0.15], [0.14, 0.10], [0.155, -0.03], [0.11, -0.14], [0, -0.16]], 4, 0.35) },
-        { c: toUL(-0.42, -1.11, 0.44), pts: makeSymProfile([[0, 0.125], [0.115, 0.08], [0.13, -0.02], [0.09, -0.11], [0, -0.125]], 4, 0.35) },
-        { c: toUL(-0.68, -1.04, 0.42), pts: makeSymProfile([[0, 0.095], [0.085, 0.06], [0.095, -0.02], [0.065, -0.08], [0, -0.09]], 4, 0.35) }
-      ], 4, { creaseDeg: 40 });
-      const underPodArmorGeoL = mirrorGeometryZ(underPodArmorGeoR);
-
-      for (const sz of [1, -1]) {
-        const sTag = sz > 0 ? 'R' : 'L';
-        const uLeg = new THREE.Group();
-        uLeg.name = `under_booster_leg_${sTag}`;
-        uLeg.position.set(ULX, ULY, sz * ULZ);
-        lowerPelvis.add(uLeg);
-        skirtPetals.underLeg.push({ node: uLeg, side: sz });
-
-        // Compact recessed hip drum joint, concentric gold ring & internal pylon centered on pivot origin
-        addPart(uLeg, new THREE.CylinderGeometry(0.135, 0.135, 0.20, 24), M.frameDark, [0, 0, 0], [Math.PI / 2, 0, 0]);
-        addPart(uLeg, new THREE.TorusGeometry(0.120, 0.014, 8, 24), M.goldAccent, [0, 0, sz * (0.50 - ULZ)]);
-        addPart(uLeg, beveledBox(0.22, 0.20, 0.16, 0.014, 2), M.frameDark, [0.16 - ULX, -0.94 - ULY, sz * (0.42 - ULZ)], [0, 0, -0.25]);
-        addPart(uLeg, sz > 0 ? underPodArmorGeoR : underPodArmorGeoL, M.blueDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], `under_pod_shell_${sTag}`);
-
-        // Twin Burnt-Copper Aft Vector Nozzles tucked inboard under the rear tail binder!
-        [-0.93, -1.09].forEach((ny, vIdx) => {
-          const nx = vIdx === 0 ? -0.70 : -0.66;
-          const vecHolder = new THREE.Group();
-          vecHolder.position.set(nx - ULX, ny - ULY, sz * (0.33 - ULZ));
-          vecHolder.rotation.set(0, 0, -1.48);
-          uLeg.add(vecHolder);
-
-          addPart(vecHolder, new THREE.CylinderGeometry(0.068, 0.074, 0.16, 22), M.frameDark, [0, -0.05, 0]);
-          const copBell = buildRocketNozzle({
-            rBase: 0.070,
-            rExit: 0.094,
-            len: 0.26,
-            radialSegs: 28,
-            ribs: 12,
-            matBell: M.nozzleCopper,
-            hasGoldBand: true,
-            plumeLen: 0.36,
-            name: `nozzle_underskirt_copper_${sTag}_${vIdx}`
-          });
-          copBell.position.set(0, -0.12, 0);
-          vecHolder.add(copBell);
-        });
-      }
-
-      // 6) Arched Rear Center Tail Binder (`rear_tail_binder`)
-      const rearTail = new THREE.Group();
-      rearTail.name = 'rear_tail_binder';
-      rearTail.position.set(0.14, -0.36, 0);
-      lowerPelvis.add(rearTail);
-      skirtPetals.rearTail = rearTail;
-
-      const RTX = 0.14, RTY = -0.36;
-      const toRT = (wx, wy) => [wx - RTX, wy - RTY, 0];
-
-      const tailStations = [
-        { c: toRT( 0.18, -0.34), pts: makeSymProfile([[0, 0.07], [0.16, 0.05], [0.24, -0.03], [0.18, -0.10], [0, -0.11]], 4, 0.28) },
-        { c: toRT(-0.10, -0.32), pts: makeSymProfile([[0, 0.13], [0.23, 0.09], [0.33, -0.04], [0.26, -0.14], [0, -0.15]], 4, 0.28) },
-        { c: toRT(-0.46, -0.44), pts: makeSymProfile([[0, 0.135], [0.21, 0.085], [0.29, -0.04], [0.23, -0.14], [0, -0.15]], 4, 0.28) },
-        { c: toRT(-0.88, -0.60), pts: makeSymProfile([[0, 0.105], [0.155, 0.062], [0.215, -0.03], [0.165, -0.11], [0, -0.12]], 4, 0.26) },
-        { c: toRT(-1.26, -0.72), pts: makeSymProfile([[0, 0.070], [0.105, 0.042], [0.140, -0.02], [0.105, -0.075], [0, -0.085]], 4, 0.24) },
-        { c: toRT(-1.42, -0.77), pts: makeSymProfile([[0, 0.044], [0.068, 0.025], [0.088, -0.015], [0.064, -0.045], [0, -0.052]], 4, 0.22) }
-      ];
-      addPart(rearTail, createSplineLoft(tailStations, 5, { creaseDeg: 38 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'rear_tail_carapace');
-
-      const tailTipStations = [
-        { c: toRT(-1.32, -0.74), pts: makeSymProfile([[0, 0.048], [0.078, 0.028], [0.105, -0.018], [0.078, -0.052], [0, -0.058]], 3, 0.22) },
-        { c: toRT(-1.48, -0.79), pts: makeSymProfile([[0, 0.025], [0.046, 0.015], [0.058, -0.008], [0.042, -0.024], [0, -0.028]], 3, 0.22) }
-      ];
-      addPart(rearTail, createSplineLoft(tailTipStations, 3, { creaseDeg: 38 }), M.whiteTrim, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'rear_tail_white_tip');
-
-      const grilleGroup = new THREE.Group();
-      grilleGroup.position.set(-0.62 - RTX, -0.376 - RTY, 0);
-      grilleGroup.rotation.z = 0.41;
-      rearTail.add(grilleGroup);
-      addPart(grilleGroup, beveledBox(0.42, 0.036, 0.16, 0.008, 1), M.frameDark);
-      addPart(grilleGroup, new THREE.BoxGeometry(0.36, 0.040, 0.12), M.frameBlack);
-      for (let r = 0; r < 6; r++) {
-        addPart(grilleGroup, beveledBox(0.036, 0.044, 0.115, 0.004, 1), M.silverHousing, [-0.14 + r * 0.056, 0.005, 0]);
-      }
-
-      const tailBoltSpecs = [
-        { x: -0.30, y: -0.416, z: 0.312, nx: -0.284, ny:  0.488, nz: 0.825 },
-        { x: -0.51, y: -0.494, z: 0.281, nx: -0.294, ny:  0.444, nz: 0.847 },
-        { x: -0.72, y: -0.573, z: 0.245, nx: -0.315, ny:  0.444, nz: 0.839 },
-        { x: -0.93, y: -0.647, z: 0.205, nx: -0.036, ny: -0.433, nz: 0.901 },
-        { x: -1.14, y: -0.710, z: 0.164, nx: -0.059, ny: -0.441, nz: 0.896 }
-      ];
-
-      for (const sz of [1, -1]) {
-        const sTag = sz > 0 ? 'R' : 'L';
-        // Flush surface-aligned gold intake accent on upper-side carapace of rear tail binder
-        const tailGold = new THREE.Mesh(beveledBox(0.115, 0.022, 0.032, 0.004, 1), M.goldAccent);
-        tailGold.castShadow = true;
-        tailGold.receiveShadow = true;
-        tailGold.position.set(-0.30 - RTX, -0.291 - RTY, sz * 0.220);
-        const tgY = new THREE.Vector3(-0.357, 0.907, sz * 0.226).normalize();
-        const tgSpine = new THREE.Vector3(-0.94, -0.34, 0.0);
-        const tgX = tgSpine.clone().addScaledVector(tgY, -tgSpine.dot(tgY)).normalize();
-        const tgZ = new THREE.Vector3().crossVectors(tgX, tgY).normalize();
-        tailGold.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tgX, tgY, tgZ));
-        rearTail.add(tailGold);
-
-        // 5 flush titanium fastener rivets aligned to local tail flank surface normals
-        for (let b = 0; b < tailBoltSpecs.length; b++) {
-          const bs = tailBoltSpecs[b];
-          const bMesh = new THREE.Mesh(boltGeo, M.silverHousing);
-          bMesh.castShadow = true;
-          bMesh.receiveShadow = true;
-          bMesh.position.set(bs.x - RTX, bs.y - RTY, sz * bs.z);
-          const bNorm = new THREE.Vector3(bs.nx, bs.ny, sz * bs.nz).normalize();
-          bMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bNorm);
-          rearTail.add(bMesh);
-        }
-      }
-
       /* =========================================================================
        * 5. SCENE, RENDERER, STUDIO / HANGAR LIGHTING & SCROLLING SHOOTER STAGE
        * ========================================================================= */
@@ -2184,12 +1797,12 @@
       viewport.appendChild(renderer.domElement);
 
       const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 160);
-      camera.position.set(4.15, 1.15, 4.65);
+      camera.position.set(3.55, 0.95, 3.85);
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
       controls.dampingFactor = 0.07;
-      controls.target.set(-0.08, -0.05, 0);
+      controls.target.set(-0.10, 0.10, 0);
       controls.minDistance = 0.9;
       controls.maxDistance = 45;
 
@@ -2225,7 +1838,7 @@
       scene.add(stageGroup);
 
       const gridHelper = new THREE.GridHelper(24, 48, 0x4b7bec, 0x94a9c9);
-      gridHelper.position.set(0, -1.75, 0);
+      gridHelper.position.set(0, -1.25, 0);
       gridHelper.material.transparent = true;
       gridHelper.material.opacity = 0.32;
       stageGroup.add(gridHelper);
@@ -2235,7 +1848,7 @@
         new THREE.ShadowMaterial({ opacity: 0.16 })
       );
       shadowCatcher.rotation.x = -Math.PI / 2;
-      shadowCatcher.position.y = -1.751;
+      shadowCatcher.position.y = -1.251;
       shadowCatcher.receiveShadow = true;
       stageGroup.add(shadowCatcher);
 
@@ -2244,7 +1857,7 @@
       const speedLineMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.35 });
       for (let i = 0; i < 26; i++) {
         const sl = new THREE.Mesh(speedLineGeo, speedLineMat);
-        sl.position.set((Math.random() - 0.5) * 14, -1.5 + Math.random() * 3.4, -2.5 - Math.random() * 4.0);
+        sl.position.set((Math.random() - 0.5) * 14, -1.1 + Math.random() * 2.8, -2.5 - Math.random() * 4.0);
         stageGroup.add(sl);
         speedLines.push({ mesh: sl, speed: 6 + Math.random() * 8 });
       }
@@ -2344,16 +1957,16 @@
        * 7. CAMERA PRESETS (TRUE TELEPHOTO 3-VIEW ORTHO + SIDE-SCROLLING GAME VIEW)
        * ========================================================================= */
       const CAM_PRESETS = {
-        game:         { pos: [0.05, -0.04, 8.60],  tgt: [0.05, -0.06, 0.0], fov: 28 },
-        hero:         { pos: [4.15, 1.15, 4.65],   tgt: [-0.08, -0.05, 0.0], fov: 34 },
-        // Telephoto FOV=8.8 at 24m distance eliminates perspective parallax for true 1:1 3-view orthographic inspection!
-        front:        { pos: [24.0, 0.00, 0.00],   tgt: [0.00, 0.00, 0.0], fov: 8.8 },
-        refSide:      { pos: [-0.13, 0.00, -24.5], tgt: [-0.13, 0.00, 0.0], fov: 8.8 },
-        top:          { pos: [-0.13, 25.0, 0.001], tgt: [-0.13, 0.00, 0.0], fov: 8.8, up: [1, 0, 0] },
-        rear:         { pos: [-6.40, 0.10, 0.00],  tgt: [0.00, -0.05, 0.0], fov: 30 },
-        rearDiag:     { pos: [-4.50, 0.90, 3.85],  tgt: [-0.10, -0.08, 0.0], fov: 34 },
-        cockpitClose: { pos: [2.25, 0.65, 1.65],   tgt: [0.48, 0.32, 0.25], fov: 32 },
-        skirtClose:   { pos: [-1.85, -0.65, 2.35], tgt: [-0.15, -0.88, 0.45], fov: 32 }
+        game:         { pos: [-0.08, 0.08, 7.20],  tgt: [-0.08, 0.08, 0.0], fov: 28 },
+        hero:         { pos: [3.55, 0.95, 3.85],   tgt: [-0.10, 0.10, 0.0], fov: 34 },
+        // Telephoto FOV=8.8 at 21m distance eliminates perspective parallax for true 1:1 3-view orthographic inspection!
+        front:        { pos: [21.0, 0.14, 0.00],   tgt: [0.00, 0.14, 0.0], fov: 8.8 },
+        refSide:      { pos: [-0.14, 0.14, -21.5], tgt: [-0.14, 0.14, 0.0], fov: 8.8 },
+        top:          { pos: [-0.14, 22.0, 0.001], tgt: [-0.14, 0.14, 0.0], fov: 8.8, up: [1, 0, 0] },
+        rear:         { pos: [-5.60, 0.24, 0.00],  tgt: [0.00, 0.10, 0.0], fov: 30 },
+        rearDiag:     { pos: [-3.90, 0.85, 3.35],  tgt: [-0.15, 0.12, 0.0], fov: 34 },
+        cockpitClose: { pos: [2.15, 0.15, 1.55],   tgt: [0.46, -0.18, 0.25], fov: 32 },
+        bellyClose:   { pos: [1.45, -1.65, 2.25],  tgt: [0.10, -0.20, 0.15], fov: 34 }
       };
 
       let camAnim = null;
@@ -2470,7 +2083,7 @@
       let stageVisible = true;
       let chargeRecoil = 0;
 
-      const manualRig = { wingPitch: 0, wingSpread: 0, thrusterDown: 0, waistPitch: 0, waistRoll: 0, skirtFlare: 0, skirtSwing: 0, thrustOverride: null };
+      const manualRig = { wingPitch: 0, wingSpread: 0, thrusterDown: 0, waistPitch: 0, waistRoll: 0, thrustOverride: null };
 
       // Optional keyboard surge test (A/D or Left/Right arrow keys for manual forward/backward vectoring)
       const keyState = { fwd: false, rev: false };
@@ -2568,12 +2181,10 @@
       bindSlider('sl-thruster-down', 'val-thruster-down', 'thrusterDown');
       bindSlider('sl-waist-pitch', 'val-waist-pitch', 'waistPitch');
       bindSlider('sl-waist-roll', 'val-waist-roll', 'waistRoll');
-      bindSlider('sl-skirt-flare', 'val-skirt-flare', 'skirtFlare');
-      bindSlider('sl-skirt-swing', 'val-skirt-swing', 'skirtSwing');
       bindSlider('sl-thrust', 'val-thrust', 'thrustOverride', '%');
 
       document.getElementById('btn-rig-reset').addEventListener('click', () => {
-        ['sl-wing-pitch', 'sl-wing-spread', 'sl-thruster-down', 'sl-waist-pitch', 'sl-waist-roll', 'sl-skirt-flare', 'sl-skirt-swing'].forEach((id) => {
+        ['sl-wing-pitch', 'sl-wing-spread', 'sl-thruster-down', 'sl-waist-pitch', 'sl-waist-roll'].forEach((id) => {
           document.getElementById(id).value = '0';
         });
         document.getElementById('val-wing-pitch').textContent = '0°';
@@ -2581,11 +2192,8 @@
         document.getElementById('val-thruster-down').textContent = '0°';
         document.getElementById('val-waist-pitch').textContent = '0°';
         document.getElementById('val-waist-roll').textContent = '0°';
-        document.getElementById('val-skirt-flare').textContent = '0°';
-        document.getElementById('val-skirt-swing').textContent = '0°';
         manualRig.wingPitch = 0; manualRig.wingSpread = 0; manualRig.thrusterDown = 0;
-        manualRig.waistPitch = 0; manualRig.waistRoll = 0;
-        manualRig.skirtFlare = 0; manualRig.skirtSwing = 0; manualRig.thrustOverride = null;
+        manualRig.waistPitch = 0; manualRig.waistRoll = 0; manualRig.thrustOverride = null;
         showToast('リグ角度を基準姿勢にリセットしました');
       });
 
@@ -2607,10 +2215,10 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'STACHEL_Player_P01.glb';
+            a.download = 'STACHEL_Player_P01_Upper.glb';
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 3000);
-            showToast(`STACHEL_Player_P01.glb を書き出しました (${modelStats.tris.toLocaleString()} tris)`);
+            showToast(`STACHEL_Player_P01_Upper.glb を書き出しました (${modelStats.tris.toLocaleString()} tris)`);
           },
           (err) => {
             hiddenVfx.forEach((o) => { o.visible = true; });
@@ -2630,7 +2238,6 @@
       const telModeEl = document.getElementById('tel-mode');
       let curMainDownDeg = 0;
       let curBellyDownDeg = 0;
-      let curSkirtSwingDeg = 0;
 
       function animate() {
         requestAnimationFrame(animate);
@@ -2659,19 +2266,17 @@
 
         const fm = FLIGHT_MODES[flightModeIdx];
         let bobY = 0, bobX = 0, rootPitch = 0, rootRoll = 0;
-        let autoWingPitch = 0, autoWingSpread = 0, autoWaistPitch = 0, autoSkirtFlare = 0;
-        let autoMainDown = 0, autoBellyDown = 0, autoSkirtSwing = 0;
+        let autoWingPitch = 0, autoWingSpread = 0, autoWaistPitch = 0;
+        let autoMainDown = 0, autoBellyDown = 0;
         let surgeDir = 0; // +1 = accelerating forward (+X), -1 = braking/retreating (-X)
 
         if (fm.key === 'HOVER') {
           bobY = Math.sin(t * 2.2) * 0.05;
           rootPitch = Math.sin(t * 1.5) * 0.02;
           autoWingSpread = Math.sin(t * 2.2) * 1.2;
-          autoSkirtFlare = 1.2 + Math.sin(t * 2.2 + 0.6) * 1.2;
-          // Downward-angled hover stabilization vectoring (shoulder + lower thruster skirt)
+          // Downward-angled hover stabilization vectoring
           autoMainDown = 26.0 + Math.sin(t * 2.2) * 4.5;
           autoBellyDown = 32.0 + Math.sin(t * 2.2) * 5.5;
-          autoSkirtSwing = 4.5 + Math.sin(t * 2.2 + 0.4) * 1.8;
         } else if (fm.key === 'SCROLL') {
           bobY = Math.sin(t * 1.8) * 0.36;
           bobX = Math.cos(t * 1.1) * 0.32;
@@ -2679,49 +2284,39 @@
           surgeDir = -Math.sin(t * 1.1); // +1 when moving forward (+X), -1 when retreating (-X)
           rootRoll = -vy * 0.24;
           rootPitch = -surgeDir * 0.11;
-          autoWaistPitch = -surgeDir * 6.5;
+          autoWaistPitch = -surgeDir * 5.0;
           autoWingPitch = vy * 7.5;
           autoWingSpread = 5.0 + Math.abs(vy) * 6.0;
-          autoSkirtFlare = 6.0 + Math.sin(t * 3.6) * 4.5;
-          // Forward (+1): rear thrusters tuck horizontal (-7 deg skirt); Retreat (-1): swing down (+15 deg skirt)
-          autoMainDown   = 33.0 - surgeDir * 23.0;
-          autoBellyDown  = 32.0 - surgeDir * 42.0;
-          autoSkirtSwing = 4.0 - surgeDir * 11.0;
+          autoMainDown  = 33.0 - surgeDir * 23.0;
+          autoBellyDown = 32.0 - surgeDir * 42.0;
         } else if (fm.key === 'SURGE') {
           bobX = Math.sin(t * 1.35) * 0.55;
           bobY = Math.sin(t * 2.7) * 0.06;
           surgeDir = Math.cos(t * 1.35); // +1 moving forward (+X), -1 moving backward (-X)
           rootPitch = -surgeDir * 0.13;
-          autoWaistPitch = -surgeDir * 7.5;
+          autoWaistPitch = -surgeDir * 5.5;
           autoWingPitch = -surgeDir * 4.0;
           autoWingSpread = 4.0 + Math.max(0, surgeDir) * 7.0;
-          autoSkirtFlare = 5.0 + Math.max(0, surgeDir) * 6.0;
-          // Pronounced forward/backward thrust vectoring showcase (upper + lower thrusters in concert!)
-          autoMainDown   = 36.0 - surgeDir * 26.0; // +10 deg (FWD boost) <-> +62 deg (REV downward brake)
-          autoBellyDown  = 34.0 - surgeDir * 46.0; // -12 deg (FWD boost) <-> +80 deg (REV forward-down brake)
-          autoSkirtSwing = 4.0 - surgeDir * 14.0;  // -10 deg (FWD rear thrust) <-> +18 deg (REV downward brake)
+          autoMainDown  = 36.0 - surgeDir * 26.0; // +10 deg (FWD boost) <-> +62 deg (REV downward brake)
+          autoBellyDown = 34.0 - surgeDir * 46.0; // -12 deg (FWD boost) <-> +80 deg (REV forward-down brake)
           telModeEl.textContent = surgeDir >= 0.15 ? 'MODE: SURGE (FWD ▶)' : (surgeDir <= -0.15 ? 'MODE: SURGE (◀ REV)' : 'MODE: SURGE (HOVER)');
         } else if (fm.key === 'BOOST') {
           bobY = Math.sin(t * 8.5) * 0.014;
           rootPitch = -0.14;
-          autoWaistPitch = -8.0;
+          autoWaistPitch = -6.0;
           autoWingPitch = -10.0;
           autoWingSpread = 12.0;
-          autoSkirtFlare = 14.0;
-          // Maximum horizontal rearward thrust across both upper and lower thrusters
           autoMainDown = 14.0;
           autoBellyDown = -14.0;
-          autoSkirtSwing = -10.0;
         }
 
         // Blend manual keyboard A/D surge on top in any non-STATIC mode
         if (fm.key !== 'STATIC' && Math.abs(keySurgeVel) > 0.01) {
           bobX += keySurgePos;
           rootPitch += -keySurgeVel * 0.11;
-          autoWaistPitch += -keySurgeVel * 6.0;
-          autoMainDown   += -keySurgeVel * 24.0;
-          autoBellyDown  += -keySurgeVel * 40.0;
-          autoSkirtSwing += -keySurgeVel * 13.0;
+          autoWaistPitch += -keySurgeVel * 4.5;
+          autoMainDown  += -keySurgeVel * 24.0;
+          autoBellyDown += -keySurgeVel * 40.0;
         }
 
         chargeRecoil = Math.max(0, chargeRecoil - dt * 3.6);
@@ -2736,37 +2331,17 @@
           sp.binder.rotation.x = -sp.side * (autoWingSpread + manualRig.wingSpread) * D2R;
         }
 
-        // Smoothly articulate shoulder thrusters & root-pivoted lower skirt thrusters
-        const targetMainDown   = Math.max(-5, Math.min(75, autoMainDown + manualRig.thrusterDown));
-        const targetBellyDown  = Math.max(-18, Math.min(90, autoBellyDown + manualRig.thrusterDown));
-        const targetSkirtSwing = Math.max(-14, Math.min(22, autoSkirtSwing + manualRig.skirtSwing));
+        // Smoothly articulate shoulder thrusters (manual slider + forward/backward motion)
+        const targetMainDown  = Math.max(-5, Math.min(75, autoMainDown + manualRig.thrusterDown));
+        const targetBellyDown = Math.max(-18, Math.min(90, autoBellyDown + manualRig.thrusterDown));
         const vecLerp = fm.key === 'STATIC' ? Math.min(1, dt * 14) : Math.min(1, dt * 8.5);
-        curMainDownDeg   += (targetMainDown - curMainDownDeg) * vecLerp;
-        curBellyDownDeg  += (targetBellyDown - curBellyDownDeg) * vecLerp;
-        curSkirtSwingDeg += (targetSkirtSwing - curSkirtSwingDeg) * vecLerp;
+        curMainDownDeg  += (targetMainDown - curMainDownDeg) * vecLerp;
+        curBellyDownDeg += (targetBellyDown - curBellyDownDeg) * vecLerp;
 
         for (let i = 0; i < shoulderThrusterPivots.length; i++) {
           const stp = shoulderThrusterPivots[i];
           stp.mainPivot.rotation.z  = stp.mainBaseZ + curMainDownDeg * D2R;
           stp.bellyPivot.rotation.z = stp.bellyBaseZ + curBellyDownDeg * D2R;
-        }
-
-        const flareRad = (autoSkirtFlare + manualRig.skirtFlare) * D2R;
-        const skirtSwingRad = curSkirtSwingDeg * D2R;
-        const downClearanceFlare = Math.max(0, curSkirtSwingDeg) * 0.20 * D2R;
-
-        if (skirtPetals.frontCenter) skirtPetals.frontCenter.rotation.z = flareRad * 0.45 - skirtSwingRad * 0.20;
-        if (skirtPetals.rearTail) skirtPetals.rearTail.rotation.z = -flareRad * 0.55 + skirtSwingRad * 0.45;
-        for (const fs of skirtPetals.frontSide) {
-          fs.node.rotation.x = -fs.side * flareRad * 0.45;
-          fs.node.rotation.z = flareRad * 0.35 - skirtSwingRad * 0.18;
-        }
-        for (const ls of skirtPetals.lateral) {
-          ls.node.rotation.x = -ls.side * (flareRad * 0.85 + downClearanceFlare);
-          ls.node.rotation.z = skirtSwingRad;
-        }
-        for (const ul of skirtPetals.underLeg) {
-          ul.node.rotation.z = skirtSwingRad * 1.15;
         }
 
         const targetCanopy = canopyOpen ? 1 : 0;
