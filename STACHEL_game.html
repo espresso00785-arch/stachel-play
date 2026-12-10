@@ -37615,9 +37615,12 @@ function drawScene(isShadow, VP, L, camPos, decalPass) {
   if (!decalPass && casingGpu) for (const c of casings) { setM(MT.m4(c.p, c.q));
     for (const g of casingGpu) { const m = MATS[g.mat]; if (!isShadow) { gl.uniform3fv(P.u.uCol, m.col); gl.uniform1f(P.u.uRough, m.rough); gl.uniform1f(P.u.uMetal, m.metal); gl.uniform3fv(P.u.uEm, m.em); gl.uniform1f(P.u.uGround, 0); gl.uniform1f(P.u.uTex, 0); gl.uniform1f(P.u.uDecal, 0); }
       gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } }
-  if (!decalPass && (window.__GAME || BV.on)) for (const e of (window.__GAME ? window.__GAME.meshes() : bvMeshes())) { setM(e.M);
-    for (const g of e.gpu) { const m = MATS[g.mat]; if (!isShadow) { gl.uniform3fv(P.u.uCol, m.col); gl.uniform1f(P.u.uRough, m.rough); gl.uniform1f(P.u.uMetal, m.metal); gl.uniform3fv(P.u.uEm, m.em); gl.uniform1f(P.u.uGround, 0); gl.uniform1f(P.u.uTex, 0); gl.uniform1f(P.u.uDecal, 0); }
-      gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } }
+  if (!decalPass && (window.__GAME || BV.on)) {
+    if (!isShadow && typeof p01Draw === 'function' && BV.cfg.ship) p01Draw(P, setM);
+    for (const e of (window.__GAME ? window.__GAME.meshes() : bvMeshes())) { setM(e.M);
+      for (const g of e.gpu) { const m = MATS[g.mat]; if (!isShadow) { gl.uniform3fv(P.u.uCol, m.col); gl.uniform1f(P.u.uRough, m.rough); gl.uniform1f(P.u.uMetal, m.metal); gl.uniform3fv(P.u.uEm, m.em); gl.uniform1f(P.u.uGround, 0); gl.uniform1f(P.u.uTex, 0); gl.uniform1f(P.u.uDecal, 0); }
+        gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } }
+  }
   if (decalPass) return;
   if (P.u.uScr && !isShadow) gl.uniform2fv(P.u.uScr, [-SCR.d[0], -SCR.d[1]]);
   if (!isShadow) gl.uniform1f(P.u.uStage, 0);
@@ -38928,6 +38931,7 @@ function p01Draw(P, setM) {
   const Wm = p01Pose(); if (!Wm) return;
   const u = P.u;
   gl.uniform1f(u.uStage, 1); gl.uniform1f(u.uGround, 0); gl.uniform1f(u.uTex, 0); gl.uniform1f(u.uDecal, 0); gl.uniform3fv(u.uEm, [0, 0, 0]);
+  gl.uniform1f(u.uSTime, simT); gl.uniform1f(u.uSEmK, (env.night ? 1.5 : 1) * 1.05 / env.exp); gl.uniform1f(u.uSh2On, -1);
   const pass = alpha => {
     for (const nd of gpu.nodes) {
       if (!nd.parts.length) continue;
@@ -38947,7 +38951,7 @@ function p01Draw(P, setM) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   pass(true);
   gl.depthMask(true); gl.disable(gl.BLEND);
-  gl.uniform1f(u.uStage, 0); gl.uniform3fv(u.uSEm, [0, 0, 0]); gl.uniform1f(u.uOpac, 1); gl.uniform1f(u.uMapOn, 0); gl.uniform1f(u.uEmMapOn, 0);
+  gl.uniform1f(u.uStage, 0); gl.uniform1f(u.uSh2On, 0); gl.uniform3fv(u.uSEm, [0, 0, 0]); gl.uniform1f(u.uOpac, 1); gl.uniform1f(u.uMapOn, 0); gl.uniform1f(u.uEmMapOn, 0);
 }
 function bvMeshes() { if (!BV.cfg.ship || p01Ensure()) return []; const a = bvArea(); BV.ply[0] = Math.max(a.L, Math.min(a.R, BV.ply[0])); BV.ply[1] = Math.max(a.F, Math.min(a.C, BV.ply[1]));
   return [{ gpu: bvShipGpu, M: MT.m4([BV.ply[0], BV.ply[1], 0], [0, 0, 0, 1], [1.35, 1.35, 1.35]) }]; }
