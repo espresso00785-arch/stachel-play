@@ -1,0 +1,2862 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>P-01 重機動フライトユニット（自機） — STACHEL PLAYER AERIAL UNIT</title>
+  <style>
+    :root {
+      --panel-bg: rgba(11, 17, 29, 0.86);
+      --panel-bg-strong: rgba(13, 20, 34, 0.95);
+      --panel-border: rgba(120, 170, 235, 0.28);
+      --btn-bg: rgba(255, 255, 255, 0.07);
+      --btn-hover: rgba(255, 255, 255, 0.17);
+      --accent-blue: #4a8eff;
+      --accent-cyan: #2ae8ff;
+      --accent-gold: #f0b429;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #e2eaf4;
+      color: var(--text-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #error-overlay {
+      position: fixed;
+      inset: 18px;
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(18, 10, 14, 0.96);
+      border: 2px solid var(--accent-red);
+      border-radius: 14px;
+      padding: 20px;
+      color: #fecaca;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Top-Left Tactical Telemetry HUD */
+    .hud-header {
+      position: fixed;
+      top: calc(10px + var(--sat));
+      left: calc(10px + var(--sal));
+      z-index: 20;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      border-radius: 12px;
+      padding: 10px 14px;
+      width: min(445px, calc(100vw - 24px));
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    .title-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .title-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .badge-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 900;
+      background: linear-gradient(135deg, #3b82f6, #22d3ee);
+      color: #06101e;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.06em;
+    }
+
+    .badge-ver {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(42, 232, 255, 0.15);
+      border: 1px solid rgba(42, 232, 255, 0.5);
+      color: #cffafe;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    h1 {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+    }
+
+    .hud-collapse-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #cbd5e1;
+      border-radius: 6px;
+      font-size: 11px;
+      padding: 3px 7px;
+      cursor: pointer;
+    }
+
+    #hud-body.collapsed {
+      display: none;
+    }
+
+    .stats-grid {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .stat-item.wide {
+      grid-column: 1 / -1;
+    }
+
+    .stat-k { color: var(--text-dim); font-size: 9.5px; }
+    .stat-v { color: #f8fafc; font-weight: 700; }
+
+    .pill-ok {
+      font-size: 8.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(34, 197, 94, 0.2);
+      border: 1px solid rgba(34, 197, 94, 0.6);
+      color: #86efac;
+    }
+
+    .pill-warn {
+      font-size: 8.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(239, 68, 68, 0.24);
+      border: 1px solid rgba(239, 68, 68, 0.68);
+      color: #fca5a5;
+    }
+
+    .telemetry-bar {
+      margin-top: 7px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(5, 10, 18, 0.65);
+      border: 1px solid rgba(120, 170, 235, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+    }
+
+    .thrust-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .thrust-fill {
+      height: 100%;
+      width: 45%;
+      background: linear-gradient(90deg, #38bdf8, #2ae8ff, #e0f2fe);
+      box-shadow: 0 0 8px #2ae8ff;
+      transition: width 0.08s linear;
+    }
+
+    /* Right-Side Collapsible Manual Rig Panel */
+    .rig-panel-wrap {
+      position: fixed;
+      top: calc(10px + var(--sat));
+      right: calc(10px + var(--sar));
+      z-index: 22;
+      width: 245px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .rig-toggle-btn {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .rig-panel {
+      width: 100%;
+      background: var(--panel-bg-strong);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .rig-panel-wrap.collapsed .rig-panel {
+      display: none;
+    }
+
+    .rig-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .slider-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
+
+    .slider-meta .val {
+      font-family: ui-monospace, monospace;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      height: 18px;
+      cursor: pointer;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: calc(16px + var(--sat));
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 80;
+      background: rgba(11, 17, 29, 0.96);
+      border: 1px solid rgba(42, 232, 255, 0.65);
+      color: #e0f2fe;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Bottom Control Dock */
+    .cam-dock {
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + var(--sab));
+      transform: translateX(-50%);
+      z-index: 25;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      border-radius: 13px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      max-width: calc(100vw - 16px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    .dock-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .cam-btn {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--btn-bg);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .cam-btn:hover { background: var(--btn-hover); color: #ffffff; }
+
+    .cam-btn.active {
+      background: rgba(74, 142, 255, 0.28);
+      border-color: var(--accent-blue);
+      color: #dbeafe;
+      box-shadow: 0 0 10px rgba(74, 142, 255, 0.28);
+    }
+
+    .cam-btn.cyan-btn {
+      border-color: rgba(42, 232, 255, 0.45);
+      color: #cffafe;
+    }
+    .cam-btn.cyan-btn.active-cyan {
+      background: rgba(42, 232, 255, 0.24);
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(42, 232, 255, 0.32);
+    }
+
+    .cam-btn.gold-btn {
+      border-color: rgba(240, 180, 41, 0.5);
+      color: #fef3c7;
+    }
+    .cam-btn.gold-btn.active-gold {
+      background: rgba(240, 180, 41, 0.26);
+      border-color: var(--accent-gold);
+      color: #fffbeb;
+    }
+
+    .cam-btn.glb-btn {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.58);
+      color: #bbf7d0;
+    }
+    .cam-btn.glb-btn:hover { background: rgba(34, 197, 94, 0.30); }
+
+    .divider {
+      width: 1px;
+      height: 17px;
+      background: rgba(255, 255, 255, 0.16);
+      margin: 0 2px;
+    }
+
+    @media (max-width: 860px) {
+      .hud-header { padding: 8px 10px; width: min(330px, calc(100vw - 115px)); }
+      h1 { font-size: 12px; }
+      .stats-grid { font-size: 9.5px; }
+      .cam-dock { padding: 5px 6px; gap: 4px; }
+      .cam-btn { padding: 5px 7px; font-size: 10px; }
+      .divider { display: none; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="error-overlay" role="alert"></div>
+
+  <!-- Top-Left Tactical Telemetry HUD -->
+  <header class="hud-header">
+    <div class="title-line">
+      <div class="title-left">
+        <span class="badge-id">P-01</span>
+        <span class="badge-ver">自機 / 右向き(+X)</span>
+        <h1>重機動フライトユニット / モビルアーマー</h1>
+      </div>
+      <button id="btn-hud-collapse" class="hud-collapse-btn" type="button" title="パネル折りたたみ">▼</button>
+    </div>
+
+    <div id="hud-body">
+      <div class="stats-grid">
+        <div class="stat-item">
+          <span class="stat-k">三角形数:</span>
+          <span class="stat-v" id="stat-tris">--</span>
+          <span id="stat-budget-pill" class="pill-ok">&lt;100k OK</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-k">頂点数:</span>
+          <span class="stat-v" id="stat-verts">--</span>
+        </div>
+        <div class="stat-item wide">
+          <span class="stat-k">機体寸法 (前後X × 縦Y × 横幅Z):</span>
+          <span class="stat-v" id="stat-dims">--</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-k">メッシュ数:</span>
+          <span class="stat-v" id="stat-meshes">--</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-k">マテリアル:</span>
+          <span class="stat-v" id="stat-mats">--</span>
+        </div>
+      </div>
+
+      <div class="telemetry-bar">
+        <span id="tel-mode" style="color:#7dd3fc;font-weight:800;">MODE: HOVER</span>
+        <span style="color:#94a3b8;">THRUST</span>
+        <div class="thrust-track"><div id="tel-thrust-bar" class="thrust-fill"></div></div>
+        <span id="tel-thrust-val" style="min-width:34px;text-align:right;color:#e0f2fe;">45%</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Right-Side Collapsible Manual Pose Override Panel -->
+  <aside id="rig-wrap" class="rig-panel-wrap collapsed">
+    <button id="btn-rig-toggle" class="rig-toggle-btn" type="button">
+      <span>⚙ 手動リグ・姿勢調整</span>
+      <span id="rig-caret">◀</span>
+    </button>
+    <div class="rig-panel">
+      <div class="rig-row">
+        <div class="slider-meta"><span>肩バインダー 仰俯角</span><span class="val" id="val-wing-pitch">0°</span></div>
+        <input id="sl-wing-pitch" type="range" min="-25" max="30" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>肩バインダー 開角</span><span class="val" id="val-wing-spread">0°</span></div>
+        <input id="sl-wing-spread" type="range" min="-15" max="25" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>肩スラスター 下向き角</span><span class="val" id="val-thruster-down">0°</span></div>
+        <input id="sl-thruster-down" type="range" min="-10" max="75" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>腰ジョイント 前傾角</span><span class="val" id="val-waist-pitch">0°</span></div>
+        <input id="sl-waist-pitch" type="range" min="-20" max="22" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>機体ロール (バンク)</span><span class="val" id="val-waist-roll">0°</span></div>
+        <input id="sl-waist-roll" type="range" min="-28" max="28" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>スカート装甲 展開度</span><span class="val" id="val-skirt-flare">0°</span></div>
+        <input id="sl-skirt-flare" type="range" min="-6" max="24" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>下部スカート 前後スイング</span><span class="val" id="val-skirt-swing">0°</span></div>
+        <input id="sl-skirt-swing" type="range" min="-14" max="22" step="1" value="0" />
+      </div>
+      <div class="rig-row">
+        <div class="slider-meta"><span>スラスター出力</span><span class="val" id="val-thrust">45%</span></div>
+        <input id="sl-thrust" type="range" min="0" max="100" step="1" value="45" />
+      </div>
+      <button id="btn-rig-reset" class="cam-btn" type="button" style="margin-top:2px;">基準姿勢にリセット</button>
+    </div>
+  </aside>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Bottom Camera & Gimmick Control Bar -->
+  <nav class="cam-dock" aria-label="視点・ギミック操作バー">
+    <div class="dock-row">
+      <button class="cam-btn" data-cam="game" type="button">ゲーム視点 (右向き)</button>
+      <button class="cam-btn active" data-cam="hero" type="button">斜め前</button>
+      <button class="cam-btn" data-cam="front" type="button">正面 (3面図)</button>
+      <button class="cam-btn" data-cam="refSide" type="button">側面・左向 (3面図)</button>
+      <button class="cam-btn" data-cam="top" type="button">上面 (3面図)</button>
+      <button class="cam-btn" data-cam="rear" type="button">真後ろ (背面確認)</button>
+      <button class="cam-btn" data-cam="rearDiag" type="button">背面スラスター</button>
+      <button class="cam-btn" data-cam="cockpitClose" type="button">機首・肩砲拡大</button>
+      <button class="cam-btn" data-cam="skirtClose" type="button">スカート噴射口拡大</button>
+    </div>
+    <div class="dock-row">
+      <button id="btn-flight-mode" class="cam-btn cyan-btn active-cyan" type="button">飛行: ホバー待機</button>
+      <button id="btn-fire-rapid" class="cam-btn gold-btn" type="button">メイン連射: OFF</button>
+      <button id="btn-fire-charge" class="cam-btn cyan-btn" type="button">チャージ斉射</button>
+      <button id="btn-canopy" class="cam-btn" type="button">キャノピー: 閉</button>
+      <span class="divider"></span>
+      <button id="btn-grid" class="cam-btn active" type="button">スクロール床: ON</button>
+      <button id="btn-light" class="cam-btn" type="button">照明: 設定画スタジオ</button>
+      <button id="btn-glb" class="cam-btn glb-btn" type="button">GLB書出</button>
+    </div>
+  </nav>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    const errorOverlay = document.getElementById('error-overlay');
+    function showError(err) {
+      errorOverlay.style.display = 'flex';
+      errorOverlay.textContent = `[P-01 初期化エラー]\n${err && err.stack ? err.stack : String(err)}`;
+      console.error(err);
+    }
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = 0;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    try {
+      /* =========================================================================
+       * 1. CLEAN AEROSPACE PBR CANVASTEXTURES (SUBTLE MICRO-PANELS & RIVETS)
+       * ========================================================================= */
+      function makeRng(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function createCobaltArmorPBR(baseHex, toneList, seedVal) {
+        const N = 1024;
+        const cCol = document.createElement('canvas'); cCol.width = cCol.height = N;
+        const cBmp = document.createElement('canvas'); cBmp.width = cBmp.height = N;
+        const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = N;
+        const ctx = cCol.getContext('2d');
+        const btx = cBmp.getContext('2d');
+        const rtx = cRgh.getContext('2d');
+        const rng = makeRng(seedVal);
+
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, N, N);
+        btx.fillStyle = '#808080';
+        btx.fillRect(0, 0, N, N);
+        rtx.fillStyle = '#5c5c5c';
+        rtx.fillRect(0, 0, N, N);
+
+        const step = 256;
+        for (let ix = 0; ix < 4; ix++) {
+          for (let iy = 0; iy < 4; iy++) {
+            const x = ix * step, y = iy * step;
+            ctx.fillStyle = toneList[(ix * 3 + iy) % toneList.length];
+            ctx.globalAlpha = 0.14;
+            ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+            ctx.globalAlpha = 1.0;
+
+            rtx.fillStyle = (ix + iy) % 2 === 0 ? '#565656' : '#646464';
+            rtx.fillRect(x + 2, y + 2, step - 4, step - 4);
+
+            // Hairline precision aerospace panel seam
+            ctx.strokeStyle = 'rgba(18, 34, 68, 0.34)';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(x + 1, y + 1, step - 2, step - 2);
+
+            ctx.strokeStyle = 'rgba(205, 230, 255, 0.22)';
+            ctx.lineWidth = 1.0;
+            ctx.strokeRect(x + 2.5, y + 2.5, step - 5, step - 5);
+
+            btx.strokeStyle = '#383838';
+            btx.lineWidth = 2.2;
+            btx.strokeRect(x + 1, y + 1, step - 2, step - 2);
+
+            if ((ix + iy) % 2 === 1) {
+              ctx.strokeStyle = 'rgba(18, 34, 68, 0.22)';
+              ctx.lineWidth = 1.2;
+              ctx.strokeRect(x + 54, y + 64, 148, 128);
+              btx.strokeStyle = '#525252';
+              btx.lineWidth = 1.6;
+              ctx.strokeRect(x + 54, y + 64, 148, 128);
+            }
+
+            for (const [rx, ry] of [[14, 14], [242, 14], [14, 242], [242, 242]]) {
+              ctx.fillStyle = 'rgba(16, 32, 62, 0.36)';
+              ctx.beginPath(); ctx.arc(x + rx, y + ry, 2.0, 0, Math.PI * 2); ctx.fill();
+              btx.fillStyle = '#bcbcbc';
+              btx.beginPath(); btx.arc(x + rx, y + ry, 2.0, 0, Math.PI * 2); btx.fill();
+            }
+          }
+        }
+
+        // Subtle miniature caution stencils
+        ctx.fillStyle = 'rgba(232, 244, 255, 0.55)';
+        ctx.font = '700 13px ui-monospace, Menlo, Consolas, monospace';
+        ctx.fillText('HFU-01', 22, 34);
+        ctx.fillText('VERNIER', 536, 290);
+
+        for (let i = 0; i < 800; i++) {
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(220, 238, 255, 0.035)' : 'rgba(15, 28, 54, 0.04)';
+          ctx.fillRect(rng() * N, rng() * N, 6 + rng() * 18, 1);
+        }
+
+        const rep = 1.45;
+        const colorMap = new THREE.CanvasTexture(cCol);
+        colorMap.wrapS = colorMap.wrapT = THREE.RepeatWrapping;
+        colorMap.repeat.set(rep, rep);
+        colorMap.colorSpace = THREE.SRGBColorSpace;
+
+        const bumpMap = new THREE.CanvasTexture(cBmp);
+        bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.repeat.set(rep, rep);
+
+        const roughnessMap = new THREE.CanvasTexture(cRgh);
+        roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+        roughnessMap.repeat.set(rep, rep);
+
+        return { colorMap, bumpMap, roughnessMap };
+      }
+
+      function createBrushedMetalBump() {
+        const N = 512;
+        const c = document.createElement('canvas'); c.width = c.height = N;
+        const ctx = c.getContext('2d');
+        const rng = makeRng(8821);
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, N, N);
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(215,215,215,0.11)' : 'rgba(40,40,40,0.11)';
+          ctx.fillRect(rng() * N, rng() * N, 10 + rng() * 30, 1.2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1.6, 1.6);
+        return tex;
+      }
+
+      const pbrBlueMain = createCobaltArmorPBR('#4c80c9', ['#5d92db', '#3f70b8', '#5488d1', '#3b6ab0'], 1077);
+      const pbrBlueDark = createCobaltArmorPBR('#305691', ['#3a64a6', '#264678', '#335b99', '#223f6e'], 2099);
+      const metalBump = createBrushedMetalBump();
+
+      const M = {
+        blueMain: new THREE.MeshStandardMaterial({
+          name: 'Armor_Cobalt_Main',
+          map: pbrBlueMain.colorMap,
+          bumpMap: pbrBlueMain.bumpMap,
+          bumpScale: 0.0045,
+          roughnessMap: pbrBlueMain.roughnessMap,
+          roughness: 0.34,
+          metalness: 0.22
+        }),
+        blueLight: new THREE.MeshStandardMaterial({
+          name: 'Armor_Azure_Highlight',
+          color: 0x6296de,
+          bumpMap: pbrBlueMain.bumpMap,
+          bumpScale: 0.0035,
+          roughness: 0.31,
+          metalness: 0.24
+        }),
+        blueDark: new THREE.MeshStandardMaterial({
+          name: 'Armor_Royal_Sub',
+          map: pbrBlueDark.colorMap,
+          bumpMap: pbrBlueDark.bumpMap,
+          bumpScale: 0.0045,
+          roughness: 0.38,
+          metalness: 0.26
+        }),
+        whiteTrim: new THREE.MeshStandardMaterial({
+          name: 'Trim_Ceramic_White',
+          color: 0xeef4fc,
+          roughness: 0.26,
+          metalness: 0.12
+        }),
+        silverHousing: new THREE.MeshStandardMaterial({
+          name: 'Housing_Brushed_Silver',
+          color: 0xb2becd,
+          bumpMap: metalBump,
+          bumpScale: 0.004,
+          roughness: 0.27,
+          metalness: 0.68
+        }),
+        frameDark: new THREE.MeshStandardMaterial({
+          name: 'Frame_Gunmetal_Inner',
+          color: 0x353e4d,
+          bumpMap: metalBump,
+          bumpScale: 0.005,
+          roughness: 0.42,
+          metalness: 0.62
+        }),
+        frameBlack: new THREE.MeshStandardMaterial({
+          name: 'Vent_Recess_Black',
+          color: 0x161c26,
+          roughness: 0.58,
+          metalness: 0.40
+        }),
+        collarTan: new THREE.MeshStandardMaterial({
+          name: 'Collar_Champagne_Tan',
+          color: 0xc2b18a,
+          bumpMap: metalBump,
+          bumpScale: 0.003,
+          roughness: 0.38,
+          metalness: 0.30
+        }),
+        goldAccent: new THREE.MeshStandardMaterial({
+          name: 'Accent_Intake_Gold',
+          color: 0xe8ad25,
+          roughness: 0.28,
+          metalness: 0.72
+        }),
+        nozzleMetal: new THREE.MeshStandardMaterial({
+          name: 'Nozzle_Titanium_Bell',
+          color: 0x738094,
+          bumpMap: metalBump,
+          bumpScale: 0.005,
+          roughness: 0.28,
+          metalness: 0.80
+        }),
+        nozzleCopper: new THREE.MeshStandardMaterial({
+          name: 'Nozzle_Burnt_Bronze',
+          color: 0x855e4f,
+          bumpMap: metalBump,
+          bumpScale: 0.005,
+          roughness: 0.32,
+          metalness: 0.76
+        }),
+        canopyGlass: new THREE.MeshPhysicalMaterial({
+          name: 'Canopy_Aero_Glass',
+          color: 0x246d9c,
+          emissive: 0x0b2d45,
+          emissiveIntensity: 0.55,
+          roughness: 0.07,
+          metalness: 0.12,
+          transmission: 0.44,
+          transparent: true,
+          opacity: 0.82,
+          ior: 1.48,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05
+        }),
+        emitCyan: new THREE.MeshStandardMaterial({
+          name: 'Glow_Sensor_Cyan',
+          color: 0x8cfaff,
+          emissive: 0x26e8ff,
+          emissiveIntensity: 2.6,
+          roughness: 0.15,
+          metalness: 0.0
+        })
+      };
+
+      /* =========================================================================
+       * 2. PERPENDICULAR-FRAME SPLINE LOFTING & CREASED HARD-SURFACE ENGINE
+       * ========================================================================= */
+      function applyCreasedNormals(geo, creaseDeg = 42) {
+        const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+        const pos = nonIdx.attributes.position;
+        const vCount = pos.count;
+        const fCount = vCount / 3;
+        const cosThresh = Math.cos((creaseDeg * Math.PI) / 180);
+
+        const faceNormals = new Float32Array(fCount * 3);
+        const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3();
+        const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+
+        const buckets = new Map();
+        const quant = 10000;
+        const vertKeys = new Array(vCount);
+
+        for (let f = 0; f < fCount; f++) {
+          const i0 = f * 3;
+          pA.fromBufferAttribute(pos, i0);
+          pB.fromBufferAttribute(pos, i0 + 1);
+          pC.fromBufferAttribute(pos, i0 + 2);
+          e1.subVectors(pB, pA);
+          e2.subVectors(pC, pA);
+          fn.crossVectors(e1, e2);
+          const len = fn.length();
+          if (len > 1e-10) fn.divideScalar(len);
+          else fn.set(0, 1, 0);
+          faceNormals[f * 3] = fn.x;
+          faceNormals[f * 3 + 1] = fn.y;
+          faceNormals[f * 3 + 2] = fn.z;
+
+          for (let k = 0; k < 3; k++) {
+            const vi = i0 + k;
+            const vx = Math.round(pos.getX(vi) * quant);
+            const vy = Math.round(pos.getY(vi) * quant);
+            const vz = Math.round(pos.getZ(vi) * quant);
+            const key = `${vx},${vy},${vz}`;
+            vertKeys[vi] = key;
+            let list = buckets.get(key);
+            if (!list) { list = []; buckets.set(key, list); }
+            list.push(f);
+          }
+        }
+
+        const normals = new Float32Array(vCount * 3);
+        for (let f = 0; f < fCount; f++) {
+          const fx = faceNormals[f * 3], fy = faceNormals[f * 3 + 1], fz = faceNormals[f * 3 + 2];
+          for (let k = 0; k < 3; k++) {
+            const vi = f * 3 + k;
+            const adjFaces = buckets.get(vertKeys[vi]);
+            let sx = 0, sy = 0, sz = 0;
+            for (let a = 0; a < adjFaces.length; a++) {
+              const af = adjFaces[a];
+              const ax = faceNormals[af * 3], ay = faceNormals[af * 3 + 1], az = faceNormals[af * 3 + 2];
+              if (fx * ax + fy * ay + fz * az >= cosThresh) {
+                sx += ax; sy += ay; sz += az;
+              }
+            }
+            const sl = Math.hypot(sx, sy, sz) || 1;
+            normals[vi * 3] = sx / sl;
+            normals[vi * 3 + 1] = sy / sl;
+            normals[vi * 3 + 2] = sz / sl;
+          }
+        }
+
+        nonIdx.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        return nonIdx;
+      }
+
+      // Build symmetric closed cross-section from half-profile [u >= 0, v] (top-center to bottom-center)
+      function makeSymProfile(halfPts, segSub = 2, roundness = 0.25) {
+        const raw = [];
+        for (let i = 0; i < halfPts.length; i++) raw.push([halfPts[i][0], halfPts[i][1]]);
+        for (let i = halfPts.length - 2; i >= 1; i--) raw.push([-halfPts[i][0], halfPts[i][1]]);
+        if (segSub <= 1) return raw;
+
+        const n = raw.length;
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const p0 = raw[(i - 1 + n) % n];
+          const p1 = raw[i];
+          const p2 = raw[(i + 1) % n];
+          const p3 = raw[(i + 2) % n];
+          for (let s = 0; s < segSub; s++) {
+            const t = s / segSub;
+            const lx = p1[0] * (1 - t) + p2[0] * t;
+            const ly = p1[1] * (1 - t) + p2[1] * t;
+            if (roundness <= 0 || t === 0) {
+              out.push([lx, ly]);
+            } else {
+              const t2 = t * t, t3 = t2 * t;
+              const cx = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+              const cy = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+              out.push([lx * (1 - roundness) + cx * roundness, ly * (1 - roundness) + cy * roundness]);
+            }
+          }
+        }
+        return out;
+      }
+
+      // Subdivide an arbitrary closed polygon [u, v][]
+      function makeClosedProfile(raw, segSub = 2, roundness = 0.25) {
+        if (segSub <= 1) return raw;
+        const n = raw.length;
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const p0 = raw[(i - 1 + n) % n];
+          const p1 = raw[i];
+          const p2 = raw[(i + 1) % n];
+          const p3 = raw[(i + 2) % n];
+          for (let s = 0; s < segSub; s++) {
+            const t = s / segSub;
+            const lx = p1[0] * (1 - t) + p2[0] * t;
+            const ly = p1[1] * (1 - t) + p2[1] * t;
+            if (roundness <= 0 || t === 0) {
+              out.push([lx, ly]);
+            } else {
+              const t2 = t * t, t3 = t2 * t;
+              const cx = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+              const cy = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+              out.push([lx * (1 - roundness) + cx * roundness, ly * (1 - roundness) + cy * roundness]);
+            }
+          }
+        }
+        return out;
+      }
+
+      function catmullScalar(p0, p1, p2, p3, t, tension = 0.42) {
+        const t2 = t * t, t3 = t2 * t;
+        const m1 = tension * (p2 - p0);
+        const m2 = tension * (p3 - p1);
+        return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
+      }
+
+      // Consistently wound watertight spline loft!
+      // Uses deterministic ring winding verification (comparing signed ring area against spine direction)
+      // so non-convex profiles NEVER flip individual triangles or create holes!
+      function createSplineLoft(keyStations, subSteps = 4, opts = {}) {
+        const {
+          tension = 0.40,
+          capStart = true,
+          capEnd = true,
+          creaseDeg = 42,
+          uvScale = 0.9,
+          autoFrame = false,
+          uHint = [0, 0, 1]
+        } = opts;
+
+        const K = keyStations.length;
+        const M = keyStations[0].pts.length;
+        const hintVec = new THREE.Vector3(...uHint).normalize();
+
+        let prevVVec = null;
+        const keyRings = keyStations.map((st, idx) => {
+          const c = st.c;
+          let uA = st.uAxis;
+          let vA = st.vAxis;
+          if (!uA || !vA) {
+            if (autoFrame) {
+              const cPrev = keyStations[Math.max(0, idx - 1)].c;
+              const cNext = keyStations[Math.min(K - 1, idx + 1)].c;
+              const tang = new THREE.Vector3(cNext[0] - cPrev[0], cNext[1] - cPrev[1], cNext[2] - cPrev[2]);
+              if (tang.lengthSq() < 1e-10) tang.set(0, -1, 0);
+              tang.normalize();
+              // Project hintVec orthogonal to tang -> uVec
+              const uVec = hintVec.clone().addScaledVector(tang, -hintVec.dot(tang));
+              if (uVec.lengthSq() < 1e-6) uVec.set(0, 0, 1).addScaledVector(tang, -tang.z);
+              uVec.normalize();
+              const vVec = new THREE.Vector3().crossVectors(tang, uVec).normalize();
+              // Preserve frame continuity across stations to prevent mid-tube twists
+              if (prevVVec) {
+                if (vVec.dot(prevVVec) < 0) vVec.negate();
+              } else if (vVec.x < -0.1 && Math.abs(tang.y) > 0.5) {
+                vVec.negate();
+              }
+              prevVVec = vVec.clone();
+              uA = [uVec.x, uVec.y, uVec.z];
+              vA = [vVec.x, vVec.y, vVec.z];
+            } else {
+              uA = uA || [0, 0, 1];
+              vA = vA || [0, 1, 0];
+            }
+          }
+          const ring = new Array(M);
+          for (let j = 0; j < M; j++) {
+            const [u, v] = st.pts[j];
+            ring[j] = [
+              c[0] + u * uA[0] + v * vA[0],
+              c[1] + u * uA[1] + v * vA[1],
+              c[2] + u * uA[2] + v * vA[2]
+            ];
+          }
+          return ring;
+        });
+
+        const rings = [];
+        for (let i = 0; i < K - 1; i++) {
+          const r0 = keyRings[Math.max(0, i - 1)];
+          const r1 = keyRings[i];
+          const r2 = keyRings[i + 1];
+          const r3 = keyRings[Math.min(K - 1, i + 2)];
+          for (let s = 0; s < subSteps; s++) {
+            const t = s / subSteps;
+            const interp = new Array(M);
+            for (let j = 0; j < M; j++) {
+              interp[j] = [
+                catmullScalar(r0[j][0], r1[j][0], r2[j][0], r3[j][0], t, tension),
+                catmullScalar(r0[j][1], r1[j][1], r2[j][1], r3[j][1], t, tension),
+                catmullScalar(r0[j][2], r1[j][2], r2[j][2], r3[j][2], t, tension)
+              ];
+            }
+            rings.push(interp);
+          }
+        }
+        rings.push(keyRings[K - 1]);
+
+        const R = rings.length;
+        const centroids = rings.map((rg) => {
+          let sx = 0, sy = 0, sz = 0;
+          for (let j = 0; j < M; j++) { sx += rg[j][0]; sy += rg[j][1]; sz += rg[j][2]; }
+          return [sx / M, sy / M, sz / M];
+        });
+
+        // Determine consistent global winding sign across the entire tube using average outward volume test!
+        let orientVote = 0;
+        for (let i = 0; i < R - 1; i++) {
+          const rg0 = rings[i], rg1 = rings[i + 1];
+          const mc = [(centroids[i][0] + centroids[i + 1][0]) * 0.5, (centroids[i][1] + centroids[i + 1][1]) * 0.5, (centroids[i][2] + centroids[i + 1][2]) * 0.5];
+          for (let j = 0; j < M; j++) {
+            const jn = (j + 1) % M;
+            const a = rg0[j], b = rg1[j], c = rg1[jn];
+            const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+            const ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+            const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            const rx = (a[0] + b[0] + c[0]) / 3 - mc[0];
+            const ry = (a[1] + b[1] + c[1]) / 3 - mc[1];
+            const rz = (a[2] + b[2] + c[2]) / 3 - mc[2];
+            orientVote += nx * rx + ny * ry + nz * rz;
+          }
+        }
+        const flipWinding = orientVote < 0;
+
+        const positions = [];
+        const uvs = [];
+
+        function emitRawTri(a, b, c) {
+          positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+          for (const p of [a, b, c]) {
+            uvs.push((p[0] + p[2] * 0.45) * uvScale, (p[1] - p[2] * 0.35) * uvScale);
+          }
+        }
+
+        function emitTri(p1, p2, p3) {
+          if (flipWinding) emitRawTri(p1, p3, p2);
+          else emitRawTri(p1, p2, p3);
+        }
+
+        function emitOutwardCap(rg, c, outDir) {
+          // Verify total fan normal directly against outward spine direction so caps NEVER invert!
+          let nx = 0, ny = 0, nz = 0;
+          for (let j = 0; j < M; j++) {
+            const a = rg[j], b = rg[(j + 1) % M];
+            const e1x = a[0] - c[0], e1y = a[1] - c[1], e1z = a[2] - c[2];
+            const e2x = b[0] - c[0], e2y = b[1] - c[1], e2z = b[2] - c[2];
+            nx += e1y * e2z - e1z * e2y;
+            ny += e1z * e2x - e1x * e2z;
+            nz += e1x * e2y - e1y * e2x;
+          }
+          const dot = nx * outDir[0] + ny * outDir[1] + nz * outDir[2];
+          if (dot >= 0) {
+            for (let j = 0; j < M; j++) emitRawTri(c, rg[j], rg[(j + 1) % M]);
+          } else {
+            for (let j = 0; j < M; j++) emitRawTri(c, rg[(j + 1) % M], rg[j]);
+          }
+        }
+
+        for (let i = 0; i < R - 1; i++) {
+          const rg0 = rings[i], rg1 = rings[i + 1];
+          for (let j = 0; j < M; j++) {
+            const jn = (j + 1) % M;
+            emitTri(rg0[j], rg1[j], rg1[jn]);
+            emitTri(rg0[j], rg1[jn], rg0[jn]);
+          }
+        }
+
+        if (capStart) {
+          const outStart = [
+            centroids[0][0] - centroids[1][0],
+            centroids[0][1] - centroids[1][1],
+            centroids[0][2] - centroids[1][2]
+          ];
+          emitOutwardCap(rings[0], centroids[0], outStart);
+        }
+        if (capEnd) {
+          const outEnd = [
+            centroids[R - 1][0] - centroids[R - 2][0],
+            centroids[R - 1][1] - centroids[R - 2][1],
+            centroids[R - 1][2] - centroids[R - 2][2]
+          ];
+          emitOutwardCap(rings[R - 1], centroids[R - 1], outEnd);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        return applyCreasedNormals(geo, creaseDeg);
+      }
+
+      function mirrorGeometryZ(srcGeo) {
+        const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+        const pos = geo.attributes.position.array.slice();
+        const uv = geo.attributes.uv ? geo.attributes.uv.array.slice() : null;
+        for (let i = 0; i < pos.length; i += 9) {
+          pos[i + 2] = -pos[i + 2];
+          pos[i + 5] = -pos[i + 5];
+          pos[i + 8] = -pos[i + 8];
+          for (let k = 0; k < 3; k++) {
+            const tmp = pos[i + 3 + k];
+            pos[i + 3 + k] = pos[i + 6 + k];
+            pos[i + 6 + k] = tmp;
+          }
+        }
+        if (uv) {
+          for (let i = 0; i < uv.length; i += 6) {
+            const tu = uv[i + 2], tv = uv[i + 3];
+            uv[i + 2] = uv[i + 4]; uv[i + 3] = uv[i + 5];
+            uv[i + 4] = tu; uv[i + 5] = tv;
+          }
+        }
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        if (uv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        return applyCreasedNormals(out, 42);
+      }
+
+      function ensureCCW(pts) {
+        let area = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[(i + 1) % pts.length];
+          area += (x1 * y2 - x2 * y1);
+        }
+        return area < 0 ? pts.slice().reverse() : pts;
+      }
+
+      function extrudeXY(pts, depth, bevel = 0.014, bevelSegs = 2, curveSegs = 4) {
+        const ccw = ensureCCW(pts);
+        const s = new THREE.Shape();
+        ccw.forEach(([x, y], i) => { if (i === 0) s.moveTo(x, y); else s.lineTo(x, y); });
+        s.closePath();
+        const geo = new THREE.ExtrudeGeometry(s, {
+          depth,
+          bevelEnabled: bevel > 0,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: bevelSegs,
+          curveSegments: curveSegs
+        });
+        geo.translate(0, 0, -depth * 0.5);
+        return applyCreasedNormals(geo, 40);
+      }
+
+      function beveledBox(w, h, d, bevel = 0.012, segs = 2) {
+        const hw = Math.max(0.004, w * 0.5 - bevel);
+        const hh = Math.max(0.004, h * 0.5 - bevel);
+        const hd = Math.max(0.004, d - bevel * 2);
+        return extrudeXY([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]], hd, bevel, segs);
+      }
+
+      function addPart(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], name = '') {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.rotation.set(rot[0], rot[1], rot[2]);
+        m.scale.set(scale[0], scale[1], scale[2]);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        if (name) m.name = name;
+        parent.add(m);
+        return m;
+      }
+
+      function addSymPart(parentR, parentL, geoR, mat, pos = [0, 0, 0], rot = [0, 0, 0], nameBase = '') {
+        const mR = addPart(parentR, geoR, mat, pos, rot, [1, 1, 1], nameBase ? `${nameBase}_R` : '');
+        const geoL = mirrorGeometryZ(geoR);
+        const mL = addPart(parentL, geoL, mat, [pos[0], pos[1], -pos[2]], [-rot[0], -rot[1], rot[2]], [1, 1, 1], nameBase ? `${nameBase}_L` : '');
+        return [mR, mL];
+      }
+
+      /* =========================================================================
+       * 3. HIGH-DETAIL MECHA SUB-ASSEMBLIES (NOZZLES, VERNIERS, LOUVERS, STRUTS)
+       * ========================================================================= */
+      const thrusterPlumes = [];
+      const boltGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.015, 6);
+
+      function buildRocketNozzle(opts = {}) {
+        const {
+          rBase = 0.10,
+          rExit = 0.145,
+          len = 0.28,
+          radialSegs = 36,
+          ribs = 16,
+          matBell = M.nozzleMetal,
+          hasGoldBand = true,
+          plumeLen = 0.34,
+          name = 'thruster_nozzle'
+        } = opts;
+
+        const g = new THREE.Group();
+        g.name = name;
+
+        const lathePts = [
+          new THREE.Vector2(0.001, 0.02),
+          new THREE.Vector2(rBase * 0.72, 0.02),
+          new THREE.Vector2(rBase * 0.96, 0.0),
+          new THREE.Vector2(rBase * 0.96, -len * 0.18),
+          new THREE.Vector2(rBase * 0.84, -len * 0.26),
+          new THREE.Vector2(rBase * 0.96, -len * 0.42),
+          new THREE.Vector2(rExit * 0.86, -len * 0.68),
+          new THREE.Vector2(rExit * 0.98, -len * 0.92),
+          new THREE.Vector2(rExit * 1.00, -len),
+          new THREE.Vector2(rExit * 0.90, -len),
+          new THREE.Vector2(rExit * 0.76, -len * 0.72),
+          new THREE.Vector2(rBase * 0.70, -len * 0.30),
+          new THREE.Vector2(0.001, -len * 0.28)
+        ];
+        const bellGeo = new THREE.LatheGeometry(lathePts, radialSegs);
+        addPart(g, applyCreasedNormals(bellGeo, 48), matBell);
+
+        addPart(g, new THREE.CylinderGeometry(rBase * 1.04, rBase * 1.02, len * 0.22, radialSegs), M.frameDark, [0, -len * 0.08, 0]);
+        if (hasGoldBand) {
+          addPart(g, new THREE.CylinderGeometry(rBase * 0.94, rBase * 0.91, len * 0.12, radialSegs), M.goldAccent, [0, -len * 0.24, 0]);
+        }
+        addPart(g, new THREE.TorusGeometry(rExit * 0.87, rBase * 0.042, 8, radialSegs), M.frameDark, [0, -len * 0.67, 0], [Math.PI / 2, 0, 0]);
+        addPart(g, new THREE.TorusGeometry(rExit * 0.96, rBase * 0.035, 8, radialSegs), M.silverHousing, [0, -len * 0.90, 0], [Math.PI / 2, 0, 0]);
+
+        // Longitudinal cooling ribs hugging the flared bell exterior (-flareAng tilts bottom outward +Z as Y goes down!)
+        const ribLen = len * 0.62;
+        const flareAng = Math.atan2(rExit * 0.97 - rBase * 0.88, ribLen);
+        const ribGeo = beveledBox(rBase * 0.075, ribLen, rBase * 0.075, 0.003, 1);
+        for (let i = 0; i < ribs; i++) {
+          const a = (i / ribs) * Math.PI * 2;
+          const rm = (rBase * 0.89 + rExit * 0.97) * 0.5;
+          const ribHolder = new THREE.Group();
+          ribHolder.rotation.y = a;
+          addPart(ribHolder, ribGeo, matBell, [0, -len * 0.62, rm], [-flareAng, 0, 0]);
+          g.add(ribHolder);
+        }
+
+        // Internal turbine / injector ring + cyan plasma core disc
+        addPart(g, new THREE.TorusGeometry(rBase * 0.45, rBase * 0.08, 8, 20), M.frameBlack, [0, -len * 0.34, 0], [Math.PI / 2, 0, 0]);
+        addPart(g, new THREE.CylinderGeometry(rBase * 0.62, rBase * 0.52, 0.02, 24), M.emitCyan, [0, -len * 0.32, 0]);
+
+        // Translucent cyan plasma exhaust plume (VFX node, hidden in STATIC ortho-ref mode and stripped in GLB!)
+        const plumeGroup = new THREE.Group();
+        plumeGroup.name = `${name}_plume_vfx`;
+        plumeGroup.userData.isVfx = true;
+        plumeGroup.position.set(0, -len * 0.86, 0);
+
+        const outerPlumeMat = new THREE.MeshBasicMaterial({
+          color: 0x1ec8ff,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        });
+        const innerPlumeMat = new THREE.MeshBasicMaterial({
+          color: 0x9ef8ff,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false
+        });
+        const cOut = new THREE.ConeGeometry(rExit * 0.72, plumeLen, 18);
+        cOut.rotateX(Math.PI);
+        cOut.translate(0, -plumeLen * 0.5, 0);
+        const cIn = new THREE.ConeGeometry(rExit * 0.36, plumeLen * 0.55, 14);
+        cIn.rotateX(Math.PI);
+        cIn.translate(0, -plumeLen * 0.275, 0);
+
+        plumeGroup.add(new THREE.Mesh(cOut, outerPlumeMat));
+        plumeGroup.add(new THREE.Mesh(cIn, innerPlumeMat));
+        g.add(plumeGroup);
+        thrusterPlumes.push({ group: plumeGroup, phase: thrusterPlumes.length * 1.17 });
+
+        return g;
+      }
+
+      function buildVernierRing(radius = 0.078, depth = 0.036) {
+        const g = new THREE.Group();
+        addPart(g, new THREE.CylinderGeometry(radius, radius * 1.08, depth, 28), M.frameDark, [0, 0, 0], [Math.PI / 2, 0, 0]);
+        addPart(g, new THREE.TorusGeometry(radius * 0.76, radius * 0.17, 12, 28), M.silverHousing, [0, 0, depth * 0.34]);
+        addPart(g, new THREE.CylinderGeometry(radius * 0.58, radius * 0.46, depth * 0.52, 24), M.frameBlack, [0, 0, depth * 0.14], [Math.PI / 2, 0, 0]);
+        addPart(g, new THREE.CircleGeometry(radius * 0.30, 18), M.emitCyan, [0, 0, depth * 0.42]);
+        return g;
+      }
+
+      function buildLouverIntake(w, h, d, vanes = 3, rimMat = M.goldAccent) {
+        const g = new THREE.Group();
+        const t = Math.min(w, h) * 0.16;
+        addPart(g, beveledBox(d, t, w, 0.004, 1), rimMat, [0,  (h - t) * 0.5, 0]);
+        addPart(g, beveledBox(d, t, w, 0.004, 1), rimMat, [0, -(h - t) * 0.5, 0]);
+        addPart(g, beveledBox(d, h, t, 0.004, 1), rimMat, [0, 0,  (w - t) * 0.5]);
+        addPart(g, beveledBox(d, h, t, 0.004, 1), rimMat, [0, 0, -(w - t) * 0.5]);
+        addPart(g, new THREE.BoxGeometry(d * 0.65, h - t * 0.8, w - t * 0.8), M.frameBlack, [-d * 0.2, 0, 0]);
+        const innerH = h - t * 1.8;
+        for (let i = 0; i < vanes; i++) {
+          const vy = -innerH * 0.5 + ((i + 0.5) / vanes) * innerH;
+          addPart(g, beveledBox(d * 0.7, t * 0.55, w - t * 1.7, 0.002, 1), rimMat, [0.003, vy, 0], [0, 0, 0.28]);
+        }
+        return g;
+      }
+
+      function addHydraulicStrut(parent, p1, p2, r = 0.026) {
+        const v1 = new THREE.Vector3(...p1);
+        const v2 = new THREE.Vector3(...p2);
+        const dir = new THREE.Vector3().subVectors(v2, v1);
+        const len = dir.length();
+        if (len < 1e-4) return;
+        const g = new THREE.Group();
+        g.position.copy(v1).add(v2).multiplyScalar(0.5);
+        g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        addPart(g, new THREE.CylinderGeometry(r * 1.38, r * 1.38, len * 0.55, 14), M.frameDark, [0, -len * 0.20, 0]);
+        addPart(g, new THREE.CylinderGeometry(r * 1.56, r * 1.56, 0.022, 14), M.goldAccent, [0, len * 0.07, 0]);
+        addPart(g, new THREE.CylinderGeometry(r * 0.78, r * 0.78, len * 0.92, 14), M.silverHousing, [0, 0, 0]);
+        parent.add(g);
+      }
+
+      /* =========================================================================
+       * 4. BUILD REFINED P-01 HEAVY FLIGHT UNIT / MOBILE ARMOR (1:1 3-VIEW MATCH)
+       * ========================================================================= */
+      const scene = new THREE.Scene();
+      const playerRoot = new THREE.Group();
+      playerRoot.name = 'P01_HeavyFlightUnit';
+      scene.add(playerRoot);
+
+      const WX = 0.36, WY = -0.24;
+      const waistPivot = new THREE.Group();
+      waistPivot.name = 'waist_core_pivot';
+      waistPivot.position.set(WX, WY, 0);
+      playerRoot.add(waistPivot);
+
+      const upperTorso = new THREE.Group();
+      upperTorso.name = 'upper_torso_group';
+      waistPivot.add(upperTorso);
+
+      const lowerPelvis = new THREE.Group();
+      lowerPelvis.name = 'lower_pelvis_skirt_group';
+      playerRoot.add(lowerPelvis);
+
+      const weaponMuzzles = [];
+
+      /* -----------------------------------------------------------------------
+       * A. STREAMLINED FIGHTER NOSE, FLUSH CANOPY, DORSAL CREST & CHEST INTAKES
+       * ----------------------------------------------------------------------- */
+      const fuselage = new THREE.Group();
+      fuselage.name = 'fuselage_core';
+      fuselage.position.set(-WX, -WY, 0);
+      upperTorso.add(fuselage);
+
+      // 1) Streamlined Fighter Nose & Central Fuselage Hull (smoothly arched upper contour!)
+      const noseStations = [
+        { c: [ 1.24, -0.04, 0], pts: makeSymProfile([[0, 0.015], [0.018, 0.005], [0.020, -0.006], [0.010, -0.015], [0, -0.016]], 4, 0.3) },
+        { c: [ 1.08,  0.02, 0], pts: makeSymProfile([[0, 0.075], [0.068, 0.042], [0.098, -0.010], [0.068, -0.062], [0, -0.078]], 4, 0.3) },
+        { c: [ 0.90,  0.09, 0], pts: makeSymProfile([[0, 0.145], [0.125, 0.095], [0.175, -0.005], [0.132, -0.112], [0, -0.148]], 4, 0.28) },
+        { c: [ 0.68,  0.19, 0], pts: makeSymProfile([[0, 0.225], [0.172, 0.155], [0.225,  0.005], [0.175, -0.175], [0, -0.235]], 4, 0.26) },
+        { c: [ 0.44,  0.30, 0], pts: makeSymProfile([[0, 0.345], [0.205, 0.245], [0.252,  0.025], [0.195, -0.225], [0, -0.295]], 4, 0.25) },
+        { c: [ 0.18,  0.40, 0], pts: makeSymProfile([[0, 0.410], [0.210, 0.295], [0.245,  0.040], [0.175, -0.235], [0, -0.290]], 4, 0.25) },
+        { c: [-0.08,  0.50, 0], pts: makeSymProfile([[0, 0.320], [0.165, 0.215], [0.190,  0.025], [0.135, -0.165], [0, -0.195]], 4, 0.25) },
+        { c: [-0.28,  0.58, 0], pts: makeSymProfile([[0, 0.190], [0.095, 0.120], [0.110,  0.015], [0.075, -0.085], [0, -0.105]], 4, 0.25) }
+      ];
+      addPart(fuselage, createSplineLoft(noseStations, 5, { creaseDeg: 40 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'fuselage_nose_hull');
+
+      // Lower Chin Prow & Gunmetal Sensor Wedge connecting nose smoothly down into waist front!
+      const chinStations = [
+        { c: [0.92, -0.09, 0], pts: makeSymProfile([[0, 0.035], [0.075, 0.02], [0.088, -0.025], [0.048, -0.052], [0, -0.058]], 3, 0.22) },
+        { c: [0.70, -0.15, 0], pts: makeSymProfile([[0, 0.075], [0.135, 0.045], [0.155, -0.035], [0.098, -0.105], [0, -0.128]], 3, 0.22) },
+        { c: [0.50, -0.18, 0], pts: makeSymProfile([[0, 0.095], [0.155, 0.055], [0.175, -0.045], [0.112, -0.135], [0, -0.168]], 3, 0.22) },
+        { c: [0.32, -0.14, 0], pts: makeSymProfile([[0, 0.075], [0.125, 0.040], [0.138, -0.030], [0.085, -0.095], [0, -0.115]], 3, 0.22) }
+      ];
+      addPart(fuselage, createSplineLoft(chinStations, 4, { creaseDeg: 38 }), M.blueDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'nose_chin_keel');
+      addPart(fuselage, beveledBox(0.24, 0.095, 0.16, 0.014, 2), M.silverHousing, [0.72, -0.15, 0], [0, 0, 0.36]);
+
+      // Tall Swept Central Dorsal Stabilizer Crest (Front View central spire + Side View upper crest + Top View dorsal tail!)
+      const dorsalStations = [
+        { c: [ 0.44, 0.56, 0], pts: makeSymProfile([[0, 0.13], [0.105, 0.09], [0.185, -0.02], [0.155, -0.11], [0, -0.13]], 4, 0.25) },
+        { c: [ 0.16, 0.75, 0], pts: makeSymProfile([[0, 0.18], [0.098, 0.13], [0.172, -0.01], [0.145, -0.14], [0, -0.16]], 4, 0.25) },
+        { c: [-0.14, 0.94, 0], pts: makeSymProfile([[0, 0.19], [0.082, 0.14], [0.138,  0.00], [0.112, -0.14], [0, -0.17]], 4, 0.25) },
+        { c: [-0.42, 1.12, 0], pts: makeSymProfile([[0, 0.14], [0.058, 0.10], [0.095,  0.00], [0.075, -0.10], [0, -0.12]], 4, 0.25) },
+        { c: [-0.65, 1.25, 0], pts: makeSymProfile([[0, 0.05], [0.035, 0.036], [0.044, 0.00], [0.032, -0.036], [0, -0.045]], 4, 0.25) }
+      ];
+      addPart(fuselage, createSplineLoft(dorsalStations, 4, { creaseDeg: 38 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'dorsal_stabilizer_crest');
+
+      // Dorsal trailing-edge silver fairing (Side View & Top View rear tip)
+      const dorsalTrimStations = [
+        { c: [-0.12, 0.80, 0], pts: makeSymProfile([[0, 0.045], [0.055, 0.025], [0.062, -0.03], [0, -0.05]], 3, 0.2) },
+        { c: [-0.42, 1.03, 0], pts: makeSymProfile([[0, 0.048], [0.046, 0.028], [0.050, -0.03], [0, -0.048]], 3, 0.2) },
+        { c: [-0.68, 1.24, 0], pts: makeSymProfile([[0, 0.028], [0.028, 0.018], [0.030, -0.02], [0, -0.028]], 3, 0.2) }
+      ];
+      addPart(fuselage, createSplineLoft(dorsalTrimStations, 3, { creaseDeg: 38 }), M.silverHousing);
+
+      // 2) Cockpit Interior & Streamlined Flush Teardrop Canopy
+      const cockpitTub = new THREE.Group();
+      cockpitTub.name = 'cockpit_interior';
+      cockpitTub.position.set(0.72, 0.34, 0);
+      fuselage.add(cockpitTub);
+
+      addPart(cockpitTub, beveledBox(0.48, 0.14, 0.22, 0.01, 1), M.frameBlack, [0, -0.04, 0], [0, 0, -0.44]);
+      addPart(cockpitTub, beveledBox(0.14, 0.20, 0.13, 0.01, 1), M.frameDark, [-0.10, 0.04, 0], [0, 0, 0.28]);
+      addPart(cockpitTub, beveledBox(0.07, 0.10, 0.09, 0.008, 1), M.collarTan, [-0.14, 0.15, 0], [0, 0, 0.28]);
+      addPart(cockpitTub, new THREE.SphereGeometry(0.052, 16, 12), M.whiteTrim, [-0.05, 0.13, 0]);
+      addPart(cockpitTub, new THREE.SphereGeometry(0.044, 14, 10), M.emitCyan, [-0.025, 0.135, 0]);
+      addPart(cockpitTub, new THREE.BoxGeometry(0.010, 0.07, 0.095), M.emitCyan, [0.12, 0.05, 0], [0, 0, -0.46]);
+
+      const canopyHinge = new THREE.Group();
+      canopyHinge.name = 'canopy_hinge';
+      canopyHinge.position.set(0.46, 0.62, 0);
+      fuselage.add(canopyHinge);
+
+      // Flush sculpted gunmetal canopy surround collar (follows nose-to-dorsal slope smoothly!)
+      const canopyFrameStations = [
+        { c: [0.54, -0.40, 0], pts: makeSymProfile([[0, 0.026], [0.048, 0.014], [0.058, -0.016], [0, -0.022]], 3, 0.35) },
+        { c: [0.38, -0.27, 0], pts: makeSymProfile([[0, 0.054], [0.115, 0.032], [0.138, -0.026], [0, -0.038]], 3, 0.35) },
+        { c: [0.20, -0.13, 0], pts: makeSymProfile([[0, 0.068], [0.142, 0.038], [0.162, -0.032], [0, -0.045]], 3, 0.35) },
+        { c: [0.03, -0.02, 0], pts: makeSymProfile([[0, 0.058], [0.122, 0.032], [0.138, -0.026], [0, -0.038]], 3, 0.35) },
+        { c: [-0.08, 0.04, 0], pts: makeSymProfile([[0, 0.036], [0.075, 0.018], [0.086, -0.018], [0, -0.024]], 3, 0.35) }
+      ];
+      addPart(canopyHinge, createSplineLoft(canopyFrameStations, 4, { creaseDeg: 45 }), M.frameDark);
+
+      // Flush streamlined teardrop bubble glass dome (no awkward bump in Side View!)
+      const canopyGlassStations = [
+        { c: [0.50, -0.37, 0], pts: makeSymProfile([[0, 0.024], [0.036, 0.016], [0.042, -0.005], [0, -0.010]], 5, 0.5) },
+        { c: [0.36, -0.24, 0], pts: makeSymProfile([[0, 0.086], [0.088, 0.066], [0.116,  0.004], [0, -0.012]], 5, 0.5) },
+        { c: [0.19, -0.11, 0], pts: makeSymProfile([[0, 0.116], [0.110, 0.088], [0.136,  0.006], [0, -0.014]], 5, 0.5) },
+        { c: [0.04, -0.01, 0], pts: makeSymProfile([[0, 0.092], [0.088, 0.068], [0.110,  0.004], [0, -0.012]], 5, 0.5) },
+        { c: [-0.06, 0.04, 0], pts: makeSymProfile([[0, 0.038], [0.042, 0.028], [0.052,  0.000], [0, -0.008]], 5, 0.5) }
+      ];
+      addPart(canopyHinge, createSplineLoft(canopyGlassStations, 5, { creaseDeg: 78 }), M.canopyGlass, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'canopy_bubble_glass');
+
+      // 3) Flush Surface-Aligned Cyan Sensor Strips & Hull-Mounted Nose Vulcans (symmetric, zero float/burial)
+      function addFlushNoseStrip(pos, nVec, tangHint, w, h, d, mat, name = '') {
+        const n = new THREE.Vector3(...nVec).normalize();
+        const th = new THREE.Vector3(...tangHint);
+        const tx = th.clone().addScaledVector(n, -th.dot(n)).normalize();
+        const ty = new THREE.Vector3().crossVectors(n, tx).normalize();
+        const grp = new THREE.Group();
+        grp.position.set(...pos);
+        grp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tx, ty, n));
+        addPart(grp, beveledBox(w + 0.016, h + 0.010, d * 0.72, 0.003, 1), M.frameDark, [0, 0, -d * 0.16]);
+        addPart(grp, beveledBox(w, h, d, 0.003, 1), mat, [0, 0, 0], [0, 0, 0], [1, 1, 1], name);
+        fuselage.add(grp);
+      }
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        // Forward & mid nose cyan sensor strips aligned flush to local hull surface normal
+        addFlushNoseStrip([1.08, 0.002, sz * 0.094], [0.267, -0.396, sz * 0.879], [-0.92, 0.36, sz * 0.34], 0.105, 0.015, 0.016, M.emitCyan, `nose_sensor_fwd_${sTag}`);
+        addFlushNoseStrip([0.88, 0.100, sz * 0.175], [0.404,  0.339, sz * 0.849], [-0.88, 0.44, sz * 0.22], 0.125, 0.018, 0.018, M.emitCyan, `nose_sensor_mid_${sTag}`);
+
+        // Long dorsal spine cyan sensor strips visible in Front & Top views!
+        addPart(fuselage, beveledBox(0.32, 0.028, 0.028, 0.005, 1), M.emitCyan, [0.16, 0.67, sz * 0.175], [sz * 0.35, -sz * 0.14, -0.52]);
+
+        // Hull-anchored nose vulcan fairing pod + recessed barrel (replaces floating bare cylinder!)
+        const vPod = new THREE.Group();
+        vPod.name = `nose_vulcan_pod_${sTag}`;
+        vPod.position.set(0.955, -0.026, sz * 0.114);
+        fuselage.add(vPod);
+        addPart(vPod, beveledBox(0.088, 0.036, 0.034, 0.006, 1), M.frameDark, [-0.032, 0.002, -sz * 0.010]);
+        addPart(vPod, new THREE.CylinderGeometry(0.014, 0.016, 0.068, 14), M.frameDark, [0.026, 0, 0], [0, 0, Math.PI / 2]);
+        addPart(vPod, new THREE.TorusGeometry(0.013, 0.003, 6, 14), M.silverHousing, [0.058, 0, 0], [0, Math.PI / 2, 0]);
+        addPart(vPod, new THREE.CylinderGeometry(0.009, 0.009, 0.018, 12), M.frameBlack, [0.055, 0, 0], [0, 0, Math.PI / 2]);
+
+        const mzNose = new THREE.Object3D();
+        mzNose.name = `muzzle_nose_vulcan_${sTag}`;
+        mzNose.position.set(0.070, 0, 0);
+        vPod.add(mzNose);
+        weaponMuzzles.push({ node: mzNose, type: 'vulcan' });
+      }
+
+      // 4) Twin Chest Cheek Intake Pods + Upper Shoulder Collar Blocks
+      const cheekPodGeoR = createSplineLoft([
+        { c: [0.86, 0.06, 0.28], pts: makeClosedProfile([[0.11, 0.08], [0.15, 0.01], [0.12, -0.08], [-0.09, -0.09], [-0.11, 0.01], [-0.08, 0.08]], 2, 0.25) },
+        { c: [0.64, 0.11, 0.35], pts: makeClosedProfile([[0.14, 0.14], [0.17, 0.02], [0.14, -0.13], [-0.13, -0.15], [-0.15, 0.02], [-0.12, 0.14]], 2, 0.25) },
+        { c: [0.38, 0.18, 0.36], pts: makeClosedProfile([[0.13, 0.19], [0.16, 0.03], [0.12, -0.17], [-0.13, -0.17], [-0.15, 0.02], [-0.12, 0.18]], 2, 0.25) },
+        { c: [0.12, 0.26, 0.31], pts: makeClosedProfile([[0.10, 0.15], [0.12, 0.02], [0.09, -0.13], [-0.10, -0.13], [-0.11, 0.02], [-0.09, 0.14]], 2, 0.25) }
+      ], 4, { creaseDeg: 38 });
+      addSymPart(fuselage, fuselage, cheekPodGeoR, M.blueMain, [0, 0, 0], [0, 0, 0], 'chest_cheek_pod');
+
+      const collarBlockGeoR = createSplineLoft([
+        { c: [0.62, 0.33, 0.31], pts: makeClosedProfile([[0.09, 0.08], [0.12, 0.00], [0.09, -0.07], [-0.08, -0.07], [-0.10, 0.00], [-0.07, 0.08]], 2, 0.22) },
+        { c: [0.38, 0.46, 0.33], pts: makeClosedProfile([[0.11, 0.14], [0.14, 0.01], [0.11, -0.12], [-0.10, -0.12], [-0.12, 0.01], [-0.09, 0.14]], 2, 0.22) },
+        { c: [0.10, 0.50, 0.32], pts: makeClosedProfile([[0.10, 0.13], [0.13, 0.01], [0.10, -0.11], [-0.09, -0.11], [-0.11, 0.01], [-0.08, 0.13]], 2, 0.22) },
+        { c: [-0.12, 0.44, 0.28], pts: makeClosedProfile([[0.07, 0.08], [0.09, 0.00], [0.07, -0.07], [-0.06, -0.07], [-0.08, 0.00], [-0.06, 0.08]], 2, 0.22) }
+      ], 4, { creaseDeg: 38 });
+      addSymPart(fuselage, fuselage, collarBlockGeoR, M.blueDark, [0, 0, 0], [0, 0, 0], 'upper_collar_block');
+
+      // Sculpted white cheek brow hugging the exact upper front & outer-top chine of chest_cheek_pod above the gold intake!
+      const cheekBrowGeoR = createSplineLoft([
+        { c: [0.868, 0.128, 0.195], pts: [[0.016, 0.018], [0.018, -0.016], [-0.016, -0.016], [-0.016, 0.016]] },
+        { c: [0.868, 0.132, 0.305], pts: [[0.018, 0.020], [0.020, -0.018], [-0.018, -0.018], [-0.018, 0.018]] },
+        { c: [0.858, 0.134, 0.398], pts: [[0.018, 0.020], [0.020, -0.018], [-0.018, -0.018], [-0.018, 0.018]] },
+        { c: [0.755, 0.180, 0.445], pts: [[0.014, 0.016], [0.016, -0.014], [-0.014, -0.014], [-0.014, 0.014]] }
+      ], 4, { creaseDeg: 36, autoFrame: true, uHint: [0, 1, 0] });
+      addSymPart(fuselage, fuselage, cheekBrowGeoR, M.whiteTrim, [0, 0, 0], [0, 0, 0], 'chest_white_brow');
+
+      for (const sz of [1, -1]) {
+        // Front-mounted chest gold louvered intake seated cleanly on chest_cheek_pod front face (X=0.860) right beneath the white brow!
+        const chestIntake = buildLouverIntake(0.185, 0.074, 0.032, 3, M.goldAccent);
+        chestIntake.position.set(0.862, 0.056, sz * 0.298);
+        chestIntake.rotation.set(0, -sz * 0.08, -0.04);
+        fuselage.add(chestIntake);
+
+        // Front-mounted upper collar intake seated cleanly on upper_collar_block front face (X=0.620)!
+        const upperVent = buildLouverIntake(0.112, 0.088, 0.028, 3, M.frameDark);
+        upperVent.position.set(0.624, 0.335, sz * 0.315);
+        upperVent.rotation.set(0, -sz * 0.06, -0.08);
+        fuselage.add(upperVent);
+
+        // Rear collar exhaust vent seated cleanly on upper_collar_block rear face (X=-0.120)!
+        const rearCollarVent = buildLouverIntake(0.098, 0.072, 0.026, 2, M.silverHousing);
+        rearCollarVent.position.set(-0.124, 0.445, sz * 0.285);
+        rearCollarVent.rotation.y = Math.PI;
+        fuselage.add(rearCollarVent);
+      }
+
+      // Internal rear fuselage bulkhead bridging central hull and side collar blocks (seals rear-view seam gaps)
+      addPart(fuselage, beveledBox(0.30, 0.24, 0.54, 0.016, 2), M.frameDark, [0.06, 0.40, 0], [0, 0, 0.22], [1, 1, 1], 'fuselage_rear_bulkhead');
+      addPart(fuselage, beveledBox(0.10, 0.16, 0.14, 0.010, 1), M.frameDark, [-0.24, 0.58, 0], [0, 0, 0.32], [1, 1, 1], 'fuselage_tail_cap_housing');
+
+      /* -----------------------------------------------------------------------
+       * B. FORWARD-INCLINED ARTICULATED WAIST SPINE & CHAMPAGNE-TAN COLLAR
+       * ----------------------------------------------------------------------- */
+      const waistMech = new THREE.Group();
+      waistMech.name = 'waist_mechanical_spine';
+      waistPivot.add(waistMech);
+
+      // Forward-inclined segmented gunmetal waist spine matching Side View's predatory forward lean!
+      const waistSpineStations = [
+        { c: [ 0.11,  0.29, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.29], [0.21, 0.21], [0.28,  0.00], [0.20, -0.22], [0, -0.27]], 3, 0.25) },
+        { c: [ 0.06,  0.12, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.24], [0.18, 0.16], [0.24, -0.02], [0.17, -0.19], [0, -0.23]], 3, 0.25) },
+        { c: [ 0.01, -0.05, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.23], [0.17, 0.15], [0.23, -0.02], [0.17, -0.18], [0, -0.22]], 3, 0.25) },
+        { c: [ 0.00, -0.22, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.28], [0.22, 0.19], [0.29, -0.01], [0.21, -0.21], [0, -0.25]], 3, 0.25) }
+      ];
+      addPart(waistMech, createSplineLoft(waistSpineStations, 4, { creaseDeg: 38 }), M.frameDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'waist_inner_column');
+
+      // Sculpted V-shaped front abdominal armor plates (blue upper chin/sternum V + dark gunmetal lower V ribs!)
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = 0.16 - tier * 0.105;
+        const tx = 0.27 - tier * 0.045;
+        const matTier = tier === 0 ? M.blueMain : M.frameDark;
+        const vPlate = extrudeXY([
+          [0, -0.09], [0.19 - tier * 0.015, 0.045], [0.16 - tier * 0.015, 0.10],
+          [0, -0.012], [-0.16 + tier * 0.015, 0.10], [-0.19 + tier * 0.015, 0.045]
+        ], 0.19, 0.012, 2);
+        vPlate.rotateY(Math.PI / 2);
+        addPart(waistMech, vPlate, matTier, [tx, ty, 0], [0, 0, -0.32]);
+      }
+
+      for (const sz of [1, -1]) {
+        addHydraulicStrut(waistMech, [0.12, 0.22, sz * 0.22], [0.04, -0.18, sz * 0.26], 0.028);
+        addHydraulicStrut(waistMech, [-0.06, 0.20, sz * 0.18], [-0.13, -0.18, sz * 0.22], 0.030);
+      }
+
+      const tanCollarGeoR = createSplineLoft([
+        { c: [ 0.56, -0.51, 0.09], pts: makeClosedProfile([[0.065, 0.065], [0.075, -0.055], [-0.065, -0.065], [-0.075, 0.055]], 2, 0.25) },
+        { c: [ 0.44, -0.43, 0.24], pts: makeClosedProfile([[0.075, 0.078], [0.085, -0.065], [-0.075, -0.075], [-0.080, 0.068]], 2, 0.25) },
+        { c: [ 0.28, -0.36, 0.36], pts: makeClosedProfile([[0.075, 0.078], [0.085, -0.065], [-0.075, -0.075], [-0.080, 0.068]], 2, 0.25) },
+        { c: [ 0.08, -0.37, 0.31], pts: makeClosedProfile([[0.062, 0.065], [0.070, -0.055], [-0.062, -0.060], [-0.065, 0.058]], 2, 0.25) }
+      ], 4, { creaseDeg: 36, autoFrame: true, uHint: [0, 1, 0] });
+      addSymPart(lowerPelvis, lowerPelvis, tanCollarGeoR, M.collarTan, [0, 0, 0], [0, 0, 0], 'waist_tan_collar');
+
+      /* -----------------------------------------------------------------------
+       * C. PAIR OF HIGH-MOBILITY SHOULDER WING BINDERS (`shoulder_binder_R / L`)
+       * ----------------------------------------------------------------------- */
+      const shoulderPivots = [];
+      const shoulderThrusterPivots = [];
+      const cannonRecoilNodes = [];
+
+      const BX = 0.32, BY = 0.38, BZ = 0.54;
+      const toB = (wx, wy, wz) => [wx - BX, wy - BY, wz - BZ];
+
+      const dihA = 0.46;
+      const uWing = [0, Math.sin(dihA), Math.cos(dihA)];
+      const vWing = [0, Math.cos(dihA), -Math.sin(dihA)];
+
+      const binderStations = [
+        { c: toB( 0.64, 0.22, 0.74), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.045], [0.040, 0.026], [0.055, -0.012], [0.036, -0.032], [ 0.000, -0.038], [-0.036, -0.032], [-0.055, -0.012], [-0.040, 0.026]], 4, 0.28) },
+        { c: toB( 0.44, 0.36, 0.78), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.165], [0.155, 0.105], [0.205, -0.025], [0.130, -0.145], [ 0.010, -0.155], [-0.115, -0.135], [-0.205, -0.025], [-0.155, 0.105]], 4, 0.28) },
+        { c: toB( 0.16, 0.54, 0.86), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.240], [0.215, 0.160], [0.285, -0.025], [0.205, -0.195], [ 0.055, -0.242], [-0.135, -0.165], [-0.285, -0.015], [-0.215, 0.160]], 4, 0.28) },
+        { c: toB(-0.18, 0.73, 0.95), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.230], [0.220, 0.150], [0.298, -0.035], [0.195, -0.238], [ 0.042, -0.320], [-0.130, -0.185], [-0.298, -0.010], [-0.220, 0.150]], 4, 0.28) },
+        { c: toB(-0.34, 0.82, 0.98), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.214], [0.205, 0.138], [0.275, -0.038], [0.165, -0.252], [ 0.032, -0.344], [-0.120, -0.195], [-0.275, -0.008], [-0.205, 0.138]], 4, 0.27) },
+        { c: toB(-0.56, 0.95, 1.02), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.190], [0.180, 0.120], [0.242, -0.030], [0.125, -0.218], [-0.004, -0.286], [-0.120, -0.155], [-0.242, -0.005], [-0.180, 0.120]], 4, 0.26) },
+        { c: toB(-0.96, 1.18, 1.09), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.140], [0.135, 0.090], [0.182, -0.015], [0.095, -0.140], [ 0.004, -0.178], [-0.092, -0.095], [-0.182,  0.000], [-0.135, 0.090]], 4, 0.25) },
+        { c: toB(-1.28, 1.37, 1.15), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.092], [0.088, 0.056], [0.118, -0.008], [0.062, -0.078], [-0.002, -0.104], [-0.060, -0.056], [-0.118,  0.000], [-0.088, 0.056]], 4, 0.25) },
+        { c: toB(-1.50, 1.49, 1.19), uAxis: uWing, vAxis: vWing, pts: makeClosedProfile([[0.000, 0.038], [0.044, 0.022], [0.056,  0.000], [0.034, -0.024], [-0.004, -0.036], [-0.034, -0.022], [-0.056,  0.000], [-0.044, 0.022]], 4, 0.25) }
+      ];
+      const binderMainGeoR = createSplineLoft(binderStations, 5, { creaseDeg: 40 });
+
+      const binderFlankTrimGeoR = createSplineLoft([
+        { c: toB( 0.44, 0.24, 0.85), pts: [[0.030, 0.025], [0.035, -0.022], [-0.025, -0.025], [-0.030, 0.020]] },
+        { c: toB( 0.08, 0.37, 1.05), pts: [[0.058, 0.034], [0.062, -0.028], [-0.045, -0.032], [-0.050, 0.028]] },
+        { c: toB(-0.32, 0.51, 1.14), pts: [[0.062, 0.036], [0.066, -0.030], [-0.048, -0.034], [-0.050, 0.030]] },
+        { c: toB(-0.58, 0.70, 1.12), pts: [[0.045, 0.030], [0.048, -0.024], [-0.035, -0.028], [-0.038, 0.025]] },
+        { c: toB(-1.05, 1.09, 1.16), pts: [[0.034, 0.024], [0.036, -0.020], [-0.026, -0.022], [-0.028, 0.020]] },
+        { c: toB(-1.42, 1.38, 1.20), pts: [[0.022, 0.016], [0.024, -0.014], [-0.018, -0.016], [-0.020, 0.014]] }
+      ], 4, { creaseDeg: 38, autoFrame: true, uHint: [0, 0, 1] });
+
+      // Sculpted Chamfered Brushed-Silver Forward Cannon Nacelle (proud of blue upper slope, zero clipping!)
+      const silverCannonHousingGeoR = createSplineLoft([
+        { c: toB(0.545, 0.440, 0.768), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.078], [0.054, 0.073], [0.084, 0.030], [0.086, -0.044], [0.056, -0.094], [0, -0.104]], 2, 0.14) },
+        { c: toB(0.460, 0.506, 0.784), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.086], [0.062, 0.080], [0.096, 0.034], [0.100, -0.054], [0.064, -0.110], [0, -0.120]], 2, 0.14) },
+        { c: toB(0.340, 0.602, 0.808), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.080], [0.060, 0.072], [0.092, 0.024], [0.094, -0.056], [0.060, -0.108], [0, -0.116]], 2, 0.14) },
+        { c: toB(0.220, 0.690, 0.832), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.062], [0.048, 0.054], [0.074, 0.012], [0.076, -0.052], [0.048, -0.092], [0, -0.098]], 2, 0.14) },
+        { c: toB(0.115, 0.736, 0.854), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.018], [0.026, 0.012], [0.044, -0.010], [0.046, -0.042], [0.028, -0.062], [0, -0.068]], 2, 0.14) }
+      ], 4, { creaseDeg: 36 });
+
+      // Stepped Dark Gunmetal Panel Frame / Cradle bordering the silver cannon nacelle seam
+      const cannonCradleGeoR = createSplineLoft([
+        { c: toB(0.547, 0.436, 0.770), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.046], [0.072, 0.042], [0.096, 0.016], [0.098, -0.050], [0.064, -0.100], [0, -0.108]], 2, 0.12) },
+        { c: toB(0.455, 0.502, 0.787), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.054], [0.080, 0.050], [0.108, 0.020], [0.112, -0.058], [0.072, -0.114], [0, -0.122]], 2, 0.12) },
+        { c: toB(0.335, 0.598, 0.811), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.048], [0.074, 0.044], [0.102, 0.014], [0.104, -0.058], [0.068, -0.110], [0, -0.118]], 2, 0.12) },
+        { c: toB(0.215, 0.686, 0.835), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.034], [0.058, 0.030], [0.084, 0.004], [0.086, -0.054], [0.054, -0.094], [0, -0.100]], 2, 0.12) },
+        { c: toB(0.110, 0.730, 0.857), uAxis: uWing, vAxis: vWing, pts: makeSymProfile([[0, 0.008], [0.030, 0.004], [0.048, -0.014], [0.050, -0.044], [0.032, -0.064], [0, -0.070]], 2, 0.12) }
+      ], 3, { creaseDeg: 36 });
+
+      const binderInnerCowlGeoR = createSplineLoft([
+        { c: toB( 0.40, 0.38, 0.64), pts: [[0.06, 0.11], [0.07, -0.09], [-0.05, -0.10], [-0.06, 0.09]] },
+        { c: toB( 0.08, 0.54, 0.68), pts: [[0.08, 0.16], [0.09, -0.13], [-0.07, -0.14], [-0.08, 0.14]] },
+        { c: toB(-0.32, 0.69, 0.77), pts: [[0.08, 0.14], [0.09, -0.11], [-0.07, -0.12], [-0.08, 0.12]] },
+        { c: toB(-0.68, 0.86, 0.89), pts: [[0.05, 0.09], [0.06, -0.07], [-0.05, -0.08], [-0.05, 0.08]] }
+      ], 3, { creaseDeg: 38, autoFrame: true, uHint: [0, 0, 1] });
+
+      const binderMainGeoL = mirrorGeometryZ(binderMainGeoR);
+      const binderFlankTrimGeoL = mirrorGeometryZ(binderFlankTrimGeoR);
+      const silverCannonHousingGeoL = mirrorGeometryZ(silverCannonHousingGeoR);
+      const cannonCradleGeoL = mirrorGeometryZ(cannonCradleGeoR);
+      const binderInnerCowlGeoL = mirrorGeometryZ(binderInnerCowlGeoR);
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        const shArm = new THREE.Group();
+        shArm.name = `shoulder_arm_${sTag}`;
+        shArm.position.set(BX - WX, BY - WY, sz * BZ);
+        upperTorso.add(shArm);
+
+        addPart(shArm, new THREE.CylinderGeometry(0.105, 0.105, 0.18, 22), M.frameDark, [0, 0, -sz * 0.06], [Math.PI / 2, 0, 0]);
+        addPart(shArm, new THREE.CylinderGeometry(0.072, 0.072, 0.22, 18), M.silverHousing, [0, 0, -sz * 0.06], [Math.PI / 2, 0, 0]);
+        addPart(shArm, beveledBox(0.22, 0.14, 0.16, 0.012, 1), M.frameDark, [-0.04, -0.04, sz * 0.04]);
+        addHydraulicStrut(shArm, [-0.08, -0.12, -sz * 0.08], [0.02, 0.04, sz * 0.14], 0.022);
+
+        const binder = new THREE.Group();
+        binder.name = `shoulder_binder_${sTag}`;
+        shArm.add(binder);
+        shoulderPivots.push({ arm: shArm, binder, side: sz });
+
+        addPart(binder, sz > 0 ? binderMainGeoR : binderMainGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `binder_hull_${sTag}`);
+        addPart(binder, sz > 0 ? binderFlankTrimGeoR : binderFlankTrimGeoL, M.whiteTrim, [0, 0, 0], [0, 0, 0], [1, 1, 1], `binder_white_stripe_${sTag}`);
+        addPart(binder, sz > 0 ? silverCannonHousingGeoR : silverCannonHousingGeoL, M.silverHousing, [0, 0, 0], [0, 0, 0], [1, 1, 1], `binder_cannon_housing_${sTag}`);
+        addPart(binder, sz > 0 ? cannonCradleGeoR : cannonCradleGeoL, M.frameDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], `binder_cannon_cradle_${sTag}`);
+        addPart(binder, sz > 0 ? binderInnerCowlGeoR : binderInnerCowlGeoL, M.blueDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], `binder_inner_cowl_${sTag}`);
+
+        // Detailed Heavy Shoulder Autocannon Assembly (cleanly seated on front face of silver nacelle, zero blue-hull clipping!)
+        const cannonMount = new THREE.Group();
+        cannonMount.name = `shoulder_cannon_mount_${sTag}`;
+        cannonMount.position.set(0.548 - BX, 0.440 - BY, sz * (0.768 - BZ));
+        cannonMount.rotation.set(-sz * dihA, 0, -0.04);
+        binder.add(cannonMount);
+
+        // 1) Chamfered Octagonal Armored Breech Collar seated flush against the silver nacelle front face
+        const bezelPts = [
+          [-0.046,  0.066], [ 0.046,  0.066], [ 0.068,  0.044], [ 0.068, -0.044],
+          [ 0.046, -0.066], [-0.046, -0.066], [-0.068, -0.044], [-0.068,  0.044]
+        ];
+        const bezelGeo = extrudeXY(bezelPts, 0.044, 0.008, 1);
+        bezelGeo.rotateY(Math.PI / 2);
+        addPart(cannonMount, bezelGeo, M.frameDark, [0.012, 0, 0], [0, 0, 0], [1, 1, 1], `cannon_bezel_${sTag}`);
+
+        // Brushed-silver stepped gun-port shroud collar + 6 perimeter hex fastener bolts
+        addPart(cannonMount, new THREE.CylinderGeometry(0.060, 0.065, 0.032, 24), M.frameDark, [0.026, 0, 0], [0, 0, Math.PI / 2]);
+        addPart(cannonMount, new THREE.TorusGeometry(0.056, 0.0075, 8, 24), M.silverHousing, [0.042, 0, 0], [0, Math.PI / 2, 0]);
+        for (let bi = 0; bi < 6; bi++) {
+          const ba = (bi / 6) * Math.PI * 2 + Math.PI / 6;
+          addPart(cannonMount, boltGeo, M.silverHousing, [0.042, Math.sin(ba) * 0.062, Math.cos(ba) * 0.062], [0, 0, Math.PI / 2], [0.65, 0.65, 0.65]);
+        }
+
+        // Deep dark recessed gun-port cavity (sits entirely in front of silver cap so bore depth reads crisp & dark!)
+        addPart(cannonMount, new THREE.CylinderGeometry(0.051, 0.046, 0.038, 24), M.frameBlack, [0.024, 0, 0], [0, 0, Math.PI / 2]);
+
+        // Under-cannon micro targeting optic / rangefinder pod tucked neatly under the bezel chin
+        addPart(cannonMount, beveledBox(0.046, 0.024, 0.042, 0.004, 1), M.frameDark, [0.022, -0.072, 0]);
+        addPart(cannonMount, new THREE.CylinderGeometry(0.008, 0.008, 0.010, 12), M.emitCyan, [0.044, -0.072, 0], [0, 0, Math.PI / 2]);
+
+        // 2) Heavy Stepped Recoil Autocannon Barrel with Fluted Cooling Jacket & Slotted Muzzle Brake
+        const barrelRecoil = new THREE.Group();
+        barrelRecoil.name = `shoulder_cannon_barrel_${sTag}`;
+        cannonMount.add(barrelRecoil);
+        cannonRecoilNodes.push(barrelRecoil);
+
+        // Heavy gunmetal outer recoil jacket + 4 longitudinal cooling flutes + dual machined heat-sink rings
+        addPart(barrelRecoil, new THREE.CylinderGeometry(0.036, 0.042, 0.078, 22), M.frameDark, [0.058, 0, 0], [0, 0, Math.PI / 2]);
+        for (let fi = 0; fi < 4; fi++) {
+          const fa = (fi / 4) * Math.PI * 2 + Math.PI / 4;
+          addPart(barrelRecoil, beveledBox(0.068, 0.009, 0.011, 0.002, 1), M.frameDark, [0.062, Math.sin(fa) * 0.039, Math.cos(fa) * 0.039], [fa, 0, 0]);
+        }
+        addPart(barrelRecoil, new THREE.TorusGeometry(0.039, 0.0045, 6, 20), M.silverHousing, [0.072, 0, 0], [0, Math.PI / 2, 0]);
+        addPart(barrelRecoil, new THREE.TorusGeometry(0.037, 0.0045, 6, 20), M.silverHousing, [0.090, 0, 0], [0, Math.PI / 2, 0]);
+
+        // Stepped titanium inner barrel sleeve + gold gas-block retaining band
+        addPart(barrelRecoil, new THREE.CylinderGeometry(0.026, 0.029, 0.062, 20), M.silverHousing, [0.118, 0, 0], [0, 0, Math.PI / 2]);
+        addPart(barrelRecoil, new THREE.CylinderGeometry(0.030, 0.030, 0.014, 20), M.goldAccent, [0.104, 0, 0], [0, 0, Math.PI / 2]);
+
+        // Tactical Slotted Muzzle Brake / Flash Suppressor + Hollow Dark Bore + Recessed Cyan Accelerator Ring
+        addPart(barrelRecoil, new THREE.CylinderGeometry(0.032, 0.030, 0.028, 20), M.frameDark, [0.156, 0, 0], [0, 0, Math.PI / 2]);
+        addPart(barrelRecoil, new THREE.TorusGeometry(0.028, 0.0048, 6, 20), M.silverHousing, [0.168, 0, 0], [0, Math.PI / 2, 0]);
+        for (let mi = 0; mi < 4; mi++) {
+          const ma = (mi / 4) * Math.PI * 2;
+          addPart(barrelRecoil, beveledBox(0.024, 0.008, 0.008, 0.0015, 1), M.frameDark, [0.158, Math.sin(ma) * 0.031, Math.cos(ma) * 0.031], [ma, 0, 0]);
+        }
+        // Deep hollow black muzzle bore (replaces the protruding white/cyan peg!)
+        addPart(barrelRecoil, new THREE.CylinderGeometry(0.020, 0.020, 0.036, 18), M.frameBlack, [0.154, 0, 0], [0, 0, Math.PI / 2]);
+        // Subtle recessed cyan plasma accelerator ring deep inside the muzzle bore
+        addPart(barrelRecoil, new THREE.TorusGeometry(0.016, 0.0028, 6, 18), M.emitCyan, [0.148, 0, 0], [0, Math.PI / 2, 0]);
+
+        const mzShoulder = new THREE.Object3D();
+        mzShoulder.name = `muzzle_shoulder_cannon_${sTag}`;
+        mzShoulder.position.set(0.18, 0, 0);
+        barrelRecoil.add(mzShoulder);
+        weaponMuzzles.push({ node: mzShoulder, type: 'cannon', recoilNode: barrelRecoil });
+
+        // 3) Dorsal Silver Shroud Cooling Vent Louvers & Clean Surface Indicators (replacing previously buried bars)
+        const dRidge = new THREE.Vector3(-0.140, 0.104, sz * 0.032).normalize();
+        const uWVec = new THREE.Vector3(0, Math.sin(dihA), sz * Math.cos(dihA));
+        const dNorm = new THREE.Vector3().crossVectors(dRidge, uWVec);
+        if (dNorm.y < 0) dNorm.negate();
+        dNorm.normalize();
+        const dWidth = new THREE.Vector3().crossVectors(dRidge, dNorm).normalize();
+        const dorsalQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(dRidge, dNorm, dWidth));
+
+        // Dark recessed backing plate + 3 angled titanium cooling louvers flush on top of the silver shroud
+        const dorsalVentGrp = new THREE.Group();
+        dorsalVentGrp.position.set(0.390 - BX, 0.635 - BY, sz * (0.761 - BZ));
+        dorsalVentGrp.quaternion.copy(dorsalQuat);
+        binder.add(dorsalVentGrp);
+        addPart(dorsalVentGrp, beveledBox(0.175, 0.014, 0.084, 0.003, 1), M.frameDark, [0, -0.002, 0]);
+        addPart(dorsalVentGrp, new THREE.BoxGeometry(0.152, 0.015, 0.064), M.frameBlack, [0, -0.001, 0]);
+        for (let lv = -1; lv <= 1; lv++) {
+          addPart(dorsalVentGrp, beveledBox(0.028, 0.010, 0.060, 0.002, 1), M.silverHousing, [lv * 0.045, 0.004, 0], [0, 0, 0.24]);
+        }
+
+        // Crisp cyan status indicator recessed near the rear crown of the silver nacelle
+        const crownLed = new THREE.Group();
+        crownLed.position.set(0.250 - BX, 0.728 - BY, sz * (0.794 - BZ));
+        crownLed.quaternion.copy(dorsalQuat);
+        binder.add(crownLed);
+        addPart(crownLed, beveledBox(0.056, 0.010, 0.040, 0.002, 1), M.frameDark, [0, 0.001, 0]);
+        addPart(crownLed, beveledBox(0.036, 0.010, 0.022, 0.002, 1), M.emitCyan, [0, 0.004, 0]);
+
+        // Prominent Outer Flank Circular Recessed Attitude Vernier Ring (aligned flush to local armor surface normal!)
+        const outerVernier = buildVernierRing(0.074, 0.036);
+        outerVernier.position.set(-0.06 - BX, 0.68 - BY, sz * (1.206 - BZ));
+        const ovNormal = new THREE.Vector3(0.281, 0.018, sz * 0.960).normalize();
+        outerVernier.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ovNormal);
+        binder.add(outerVernier);
+
+        const innerVernier = buildVernierRing(0.056, 0.030);
+        innerVernier.position.set(-0.08 - BX, 0.62 - BY, sz * (0.651 - BZ));
+        const ivNormal = new THREE.Vector3(-0.272, -0.032, -sz * 0.962).normalize();
+        innerVernier.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ivNormal);
+        binder.add(innerVernier);
+
+        // Slim Recessed Side Flank Louver Vent (oriented outward along local armor normal, seated cleanly above white stripe)
+        const flankVent = buildLouverIntake(0.125, 0.056, 0.030, 3, M.frameDark);
+        flankVent.position.set(-0.52 - BX, 0.84 - BY, sz * (1.236 - BZ));
+        const fvX = new THREE.Vector3(-0.119, -0.157, sz * 0.981).normalize();
+        const fvSweep = new THREE.Vector3(-0.86 * sz, 0.51 * sz, 0.0);
+        const fvZ = fvSweep.clone().addScaledVector(fvX, -fvSweep.dot(fvX)).normalize();
+        const fvY = new THREE.Vector3().crossVectors(fvZ, fvX).normalize();
+        flankVent.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fvX, fvY, fvZ));
+        binder.add(flankVent);
+
+        // Flush Top-Surface Gold Louvered Exhaust Vent on Shoulder Binder (aligned to local top surface normal!)
+        const dorsalWingVent = buildLouverIntake(0.090, 0.125, 0.028, 3, M.goldAccent);
+        dorsalWingVent.position.set(-0.60 - BX, 1.148 - BY, sz * (1.030 - BZ));
+        const dwX = new THREE.Vector3(0.402, 0.909, -sz * 0.105).normalize();
+        const dwSweep = new THREE.Vector3(-0.86, 0.51, sz * 0.17);
+        const dwY = dwSweep.clone().addScaledVector(dwX, -dwSweep.dot(dwX)).normalize();
+        const dwZ = new THREE.Vector3().crossVectors(dwX, dwY).normalize();
+        dorsalWingVent.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dwX, dwY, dwZ));
+        binder.add(dorsalWingVent);
+
+        // Under-Pod Spherical Gimbal Vernier Thruster (ball-centered vectoring pivot for downward/braking thrust!)
+        const bellyGimbal = new THREE.Group();
+        bellyGimbal.name = `binder_belly_vernier_${sTag}`;
+        bellyGimbal.position.set(0.06 - BX, 0.335 - BY, sz * (0.87 - BZ));
+        binder.add(bellyGimbal);
+
+        addPart(bellyGimbal, new THREE.SphereGeometry(0.118, 24, 18), M.frameDark);
+        addPart(bellyGimbal, new THREE.TorusGeometry(0.120, 0.016, 8, 24), M.silverHousing, [0, 0, 0], [sz * 0.4, 0, 0.5]);
+        addPart(bellyGimbal, beveledBox(0.17, 0.085, 0.11, 0.014, 2), M.frameDark, [-0.04, -0.105, -sz * 0.02], [0, 0, 0.42]);
+
+        const bellyNozzlePivot = new THREE.Group();
+        bellyNozzlePivot.name = `shoulder_vernier_pivot_${sTag}`;
+        bellyNozzlePivot.rotation.set(sz * 0.08, 0, -1.26);
+        bellyGimbal.add(bellyNozzlePivot);
+
+        const bellyBell = buildRocketNozzle({
+          rBase: 0.084, rExit: 0.120, len: 0.23, radialSegs: 32, ribs: 14,
+          matBell: M.nozzleMetal, plumeLen: 0.30, name: `nozzle_shoulder_vernier_${sTag}`
+        });
+        bellyBell.position.set(0, -0.082, sz * 0.01);
+        bellyNozzlePivot.add(bellyBell);
+
+        // Tucked High-Mounted Under-Wing Primary Booster Engine with Rotary Trunnion Pivot (swings downward!)
+        const mainEngineMount = new THREE.Group();
+        mainEngineMount.name = `binder_main_booster_mount_${sTag}`;
+        mainEngineMount.position.set(-0.62 - BX, 0.87 - BY, sz * (1.05 - BZ));
+        binder.add(mainEngineMount);
+
+        // Rotary hinge trunnion housing so downward vectoring looks mechanically grounded
+        addPart(mainEngineMount, new THREE.CylinderGeometry(0.095, 0.095, 0.20, 22), M.frameDark, [0, 0, 0], [Math.PI / 2, 0, 0]);
+        addPart(mainEngineMount, new THREE.CylinderGeometry(0.056, 0.056, 0.225, 18), M.silverHousing, [0, 0, 0], [Math.PI / 2, 0, 0]);
+
+        const mainEngine = new THREE.Group();
+        mainEngine.name = `shoulder_main_thruster_pivot_${sTag}`;
+        mainEngine.rotation.set(0, 0, -1.78);
+        mainEngineMount.add(mainEngine);
+
+        addPart(mainEngine, new THREE.CylinderGeometry(0.115, 0.125, 0.36, 28), M.frameDark, [0, -0.14, 0]);
+        addPart(mainEngine, new THREE.CylinderGeometry(0.132, 0.132, 0.055, 28), M.silverHousing, [0, -0.04, 0]);
+        addPart(mainEngine, beveledBox(0.11, 0.34, 0.18, 0.012, 1), M.blueDark, [0.08, -0.13, 0]);
+        const mainBell = buildRocketNozzle({
+          rBase: 0.116, rExit: 0.168, len: 0.30, radialSegs: 40, ribs: 18,
+          matBell: M.nozzleMetal, plumeLen: 0.48, name: `nozzle_shoulder_main_${sTag}`
+        });
+        mainBell.position.set(0, -0.31, 0);
+        mainEngine.add(mainBell);
+
+        shoulderThrusterPivots.push({
+          mainPivot: mainEngine,
+          mainBaseZ: -1.78,
+          bellyPivot: bellyNozzlePivot,
+          bellyBaseZ: -1.26,
+          side: sz
+        });
+      }
+
+      /* -----------------------------------------------------------------------
+       * D. LOWER SKIRT THRUSTER UNIT (FULL 3D THICKNESS & TRUE 3-VIEW ALIGNMENT!)
+       * ----------------------------------------------------------------------- */
+      const skirtPetals = {
+        frontCenter: null,
+        frontSide: [],
+        lateral: [],
+        underLeg: [],
+        rearTail: null
+      };
+
+      const pelvisCore = new THREE.Group();
+      pelvisCore.name = 'pelvis_core';
+      lowerPelvis.add(pelvisCore);
+
+      addPart(pelvisCore, beveledBox(0.62, 0.38, 0.56, 0.025, 2), M.frameDark, [0.24, -0.56, 0]);
+      // Recessed rear-lower internal pelvis manifold sealing hollow pass-through visible from rear/low angles
+      addPart(pelvisCore, beveledBox(0.58, 0.34, 0.54, 0.020, 2), M.frameDark, [0.04, -0.82, 0], [0, 0, 0.16], [1, 1, 1], 'pelvis_rear_manifold');
+      addPart(pelvisCore, beveledBox(0.46, 0.22, 0.48, 0.016, 2), M.frameBlack, [-0.26, -0.78, 0], [0, 0, 0.26], [1, 1, 1], 'pelvis_rear_baffle');
+      const pelvisSilverGeo = createSplineLoft([
+        { c: [0.56, -0.46, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.115, 0.12], [0.135, -0.04], [0.09, -0.14], [0, -0.16]], 3, 0.22) },
+        { c: [0.64, -0.60, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.18], [0.118, 0.13], [0.138, -0.04], [0.09, -0.15], [0, -0.17]], 3, 0.22) },
+        { c: [0.67, -0.74, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.12], [0.082, 0.09], [0.095, -0.03], [0.06, -0.10], [0, -0.12]], 3, 0.22) }
+      ], 4, { creaseDeg: 36 });
+      addPart(pelvisCore, pelvisSilverGeo, M.silverHousing, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'pelvis_silver_block');
+
+      const frontCenterSkirt = new THREE.Group();
+      frontCenterSkirt.name = 'skirt_front_center';
+      frontCenterSkirt.position.set(0.66, -0.64, 0);
+      lowerPelvis.add(frontCenterSkirt);
+      skirtPetals.frontCenter = frontCenterSkirt;
+
+      const daggerStations = [
+        { c: [-0.02,  0.04, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.140, 0.08], [0.162, -0.05], [0.110, -0.15], [0, -0.17]], 3, 0.22) },
+        { c: [ 0.04, -0.18, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.19], [0.138, 0.09], [0.158, -0.06], [0.105, -0.17], [0, -0.19]], 3, 0.22) },
+        { c: [ 0.03, -0.44, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.16], [0.112, 0.07], [0.126, -0.05], [0.082, -0.14], [0, -0.16]], 3, 0.22) },
+        { c: [ 0.00, -0.64, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.10], [0.068, 0.045], [0.075, -0.03], [0.048, -0.09], [0, -0.10]], 3, 0.22) },
+        { c: [-0.03, -0.80, 0], uAxis: [0, 0, 1], vAxis: [1, 0, 0], pts: makeSymProfile([[0, 0.028], [0.020, 0.014], [0.022, -0.012], [0.014, -0.024], [0, -0.028]], 3, 0.22) }
+      ];
+      addPart(frontCenterSkirt, createSplineLoft(daggerStations, 4, { creaseDeg: 38 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'front_center_dagger_blade');
+      for (const sz of [1, -1]) {
+        addPart(frontCenterSkirt, beveledBox(0.06, 0.026, 0.022, 0.004, 1), M.emitCyan, [0.13, -0.22, sz * 0.135], [0, sz * 0.42, -0.45]);
+      }
+
+      // 3) Thick 3D Front-Side White-Trimmed Chevron Skirt Petals (offset white chevron +8mm outward so ZERO z-fighting!)
+      const FSX = 0.48, FSY = -0.50, FSZ = 0.28;
+      const toFS = (wx, wy, wz) => [wx - FSX, wy - FSY, wz - FSZ];
+      const uFS = [-0.35, 0, 0.94];
+      const vFS = [ 0.94, 0.10, 0.35];
+
+      const frontSideMainGeoR = createSplineLoft([
+        { c: toFS(0.46, -0.46, 0.25), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.10, 0.09], [0.12, -0.08], [-0.09, -0.09], [-0.10, 0.08]], 2, 0.22) },
+        { c: toFS(0.54, -0.68, 0.33), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.16, 0.11], [0.18, -0.10], [-0.14, -0.11], [-0.15, 0.10]], 2, 0.22) },
+        { c: toFS(0.53, -0.96, 0.38), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.16, 0.11], [0.18, -0.10], [-0.15, -0.11], [-0.16, 0.10]], 2, 0.22) },
+        { c: toFS(0.49, -1.24, 0.365), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.098, 0.08], [0.108, -0.07], [-0.10, -0.08], [-0.11, 0.07]], 2, 0.22) },
+        { c: toFS(0.45, -1.42, 0.34), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.022, 0.024], [0.024, -0.022], [-0.022, -0.024], [-0.024, 0.022]], 2, 0.22) }
+      ], 4, { creaseDeg: 38 });
+
+      const frontSideWhiteGeoR = createSplineLoft([
+        { c: toFS(0.49, -0.88, 0.542), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.038, 0.126], [0.042, -0.102], [-0.028, -0.102], [-0.028, 0.126]], 2, 0.2) },
+        { c: toFS(0.48, -1.04, 0.514), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.044, 0.128], [0.048, -0.105], [-0.032, -0.105], [-0.032, 0.128]], 2, 0.2) },
+        { c: toFS(0.47, -1.25, 0.452), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.040, 0.104], [0.044, -0.088], [-0.030, -0.088], [-0.030, 0.104]], 2, 0.2) },
+        { c: toFS(0.45, -1.45, 0.345), uAxis: uFS, vAxis: vFS, pts: makeClosedProfile([[0.032, 0.040], [0.034, -0.036], [-0.028, -0.036], [-0.028, 0.040]], 2, 0.2) }
+      ], 4, { creaseDeg: 36 });
+
+      const frontSideMainGeoL = mirrorGeometryZ(frontSideMainGeoR);
+      const frontSideWhiteGeoL = mirrorGeometryZ(frontSideWhiteGeoR);
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        const fsPivot = new THREE.Group();
+        fsPivot.name = `skirt_front_side_${sTag}`;
+        fsPivot.position.set(FSX, FSY, sz * FSZ);
+        lowerPelvis.add(fsPivot);
+        skirtPetals.frontSide.push({ node: fsPivot, side: sz });
+
+        addPart(fsPivot, sz > 0 ? frontSideMainGeoR : frontSideMainGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_front_side_armor_${sTag}`);
+        addPart(fsPivot, sz > 0 ? frontSideWhiteGeoR : frontSideWhiteGeoL, M.whiteTrim, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_front_side_chevron_${sTag}`);
+
+        // Flush forward-facing gold louver intake seated on front-side skirt upper panel above white chevron
+        const chevVent = buildLouverIntake(0.115, 0.072, 0.026, 3, M.goldAccent);
+        chevVent.position.set(0.642 - FSX, -0.785 - FSY, sz * (0.398 - FSZ));
+        const cvX = new THREE.Vector3(0.935, 0.020, sz * 0.354).normalize();
+        const cvUp = new THREE.Vector3(0.04, 1.0, sz * 0.10);
+        const cvY = cvUp.clone().addScaledVector(cvX, -cvUp.dot(cvX)).normalize();
+        const cvZ = new THREE.Vector3().crossVectors(cvX, cvY).normalize();
+        chevVent.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(cvX, cvY, cvZ));
+        fsPivot.add(chevVent);
+      }
+
+      // 4) Flared 3-Nozzle Lateral Thruster Binders (`skirt_side_thruster_R / L`)
+      // Sculpted with the 3 teardrop blue booster pods mounted ON THE OUTER/UPPER SURFACE of the skirt wing
+      // so all 3 pods + white collars + ribbed bells pop in Front View, Side View, AND Top View!
+      const LSX = 0.20, LSY = -0.42, LSZ = 0.38;
+      const toLS = (wx, wy, wz) => [wx - LSX, wy - LSY, wz - LSZ];
+
+      const uLatChord = [0.92, -0.22, -0.32];
+      const vLatThick = [0.24,  0.76,  0.60];
+
+      const lateralSkirtGeoR = createSplineLoft([
+        { c: toLS( 0.18, -0.42, 0.40), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.20, 0.055], [0.22, -0.055], [-0.18, -0.060], [-0.20, 0.050]], 2, 0.25) },
+        { c: toLS( 0.10, -0.62, 0.60), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.24, 0.062], [0.26, -0.060], [-0.20, -0.065], [-0.22, 0.055]], 2, 0.25) },
+        { c: toLS(-0.04, -0.88, 0.80), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.24, 0.062], [0.26, -0.060], [-0.20, -0.065], [-0.22, 0.055]], 2, 0.25) },
+        { c: toLS(-0.24, -1.16, 1.00), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.18, 0.052], [0.20, -0.048], [-0.16, -0.052], [-0.18, 0.045]], 2, 0.25) },
+        { c: toLS(-0.44, -1.36, 1.15), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.10, 0.038], [0.11, -0.034], [-0.09, -0.038], [-0.10, 0.034]], 2, 0.25) },
+        { c: toLS(-0.56, -1.49, 1.24), uAxis: uLatChord, vAxis: vLatThick, pts: makeClosedProfile([[0.025, 0.018], [0.028, -0.016], [-0.025, -0.018], [-0.028, 0.016]], 2, 0.25) }
+      ], 5, { creaseDeg: 38 });
+      const lateralSkirtGeoL = mirrorGeometryZ(lateralSkirtGeoR);
+
+      const innerAftPetalGeoR = createSplineLoft([
+        { c: toLS( 0.04, -0.42, 0.36), pts: makeClosedProfile([[0.08, 0.05], [0.09, -0.04], [-0.08, -0.05], [-0.09, 0.04]], 2, 0.22) },
+        { c: toLS(-0.28, -0.56, 0.44), pts: makeClosedProfile([[0.11, 0.06], [0.12, -0.05], [-0.11, -0.06], [-0.12, 0.05]], 2, 0.22) },
+        { c: toLS(-0.72, -0.76, 0.46), pts: makeClosedProfile([[0.09, 0.05], [0.10, -0.04], [-0.09, -0.05], [-0.10, 0.04]], 2, 0.22) },
+        { c: toLS(-1.12, -0.92, 0.42), pts: makeClosedProfile([[0.025, 0.02], [0.028, -0.018], [-0.025, -0.02], [-0.028, 0.018]], 2, 0.22) }
+      ], 4, { creaseDeg: 38, autoFrame: true, uHint: [0, 0, 1] });
+      const innerAftPetalGeoL = mirrorGeometryZ(innerAftPetalGeoR);
+
+      // 3 Staggered Booster Fairings & Rocket Bells mounted proudly on the OUTER face of the lateral skirt!
+      // Visible as 3 stacked angled pods in Side View, 3 outer bells along skirt edge in Front View, and 3 fanned bells in Top View!
+      const latPodSpecs = [
+        // Pod 0: Upper Booster
+        { pStart: [ 0.04, -0.54, 0.64], pEnd: [-0.46, -0.76, 0.84], rPod: 0.090, rBell: 0.124, lenBell: 0.24 },
+        // Pod 1: Middle Booster
+        { pStart: [-0.01, -0.70, 0.78], pEnd: [-0.46, -0.94, 0.96], rPod: 0.094, rBell: 0.128, lenBell: 0.25 },
+        // Pod 2: Lower-Outer Booster (peeking clearly out above the razor spike!)
+        { pStart: [-0.08, -0.88, 0.90], pEnd: [-0.46, -1.12, 1.05], rPod: 0.090, rBell: 0.124, lenBell: 0.24 }
+      ];
+
+      const latPodGeosR = latPodSpecs.map((sp) => {
+        const s0 = toLS(...sp.pStart);
+        const s1 = toLS(...sp.pEnd);
+        const sm = [(s0[0] + s1[0]) * 0.5, (s0[1] + s1[1]) * 0.5, (s0[2] + s1[2]) * 0.5];
+        const r = sp.rPod;
+        return {
+          fairingR: createSplineLoft([
+            { c: s0, pts: makeSymProfile([[0, r * 0.58], [r * 0.55, r * 0.32], [r * 0.58, -r * 0.32], [0, -r * 0.50]], 4, 0.4) },
+            { c: sm, pts: makeSymProfile([[0, r * 1.08], [r * 0.96, r * 0.68], [r * 1.02, -r * 0.42], [0, -r * 0.84]], 4, 0.4) },
+            { c: s1, pts: makeSymProfile([[0, r * 1.04], [r * 0.94, r * 0.65], [r * 0.98, -r * 0.52], [0, -r * 0.94]], 4, 0.4) }
+          ], 4, { creaseDeg: 45, autoFrame: true, uHint: [0, 0, 1] })
+        };
+      });
+      const latPodGeosL = latPodGeosR.map((g) => ({ fairingL: mirrorGeometryZ(g.fairingR) }));
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        const latPivot = new THREE.Group();
+        latPivot.name = `skirt_side_thruster_${sTag}`;
+        latPivot.position.set(LSX, LSY, sz * LSZ);
+        lowerPelvis.add(latPivot);
+        skirtPetals.lateral.push({ node: latPivot, side: sz });
+
+        // Mechanical root hinge joint tucked at lateral skirt attachment point
+        addPart(latPivot, new THREE.CylinderGeometry(0.058, 0.058, 0.11, 18), M.frameDark, [0, 0, -sz * 0.03], [Math.PI / 2, 0, 0]);
+        addPart(latPivot, sz > 0 ? lateralSkirtGeoR : lateralSkirtGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_lateral_wing_${sTag}`);
+        addPart(latPivot, sz > 0 ? innerAftPetalGeoR : innerAftPetalGeoL, M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_inner_aft_petal_${sTag}`);
+
+        // Flush surface-aligned brushed-silver hip armor cap at upper root of lateral skirt wing
+        const latSilverCap = new THREE.Mesh(beveledBox(0.115, 0.036, 0.105, 0.008, 2), M.silverHousing);
+        latSilverCap.castShadow = true;
+        latSilverCap.receiveShadow = true;
+        latSilverCap.position.set(0.155 - LSX, -0.478 - LSY, sz * (0.535 - LSZ));
+        const lsY = new THREE.Vector3(0.359, 0.614, sz * 0.703).normalize();
+        const lsChord = new THREE.Vector3(0.92, -0.22, -sz * 0.32);
+        const lsX = lsChord.clone().addScaledVector(lsY, -lsChord.dot(lsY)).normalize();
+        const lsZ = new THREE.Vector3().crossVectors(lsX, lsY).normalize();
+        latSilverCap.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lsX, lsY, lsZ));
+        latPivot.add(latSilverCap);
+
+        // Flush surface-aligned white ceramic leading-edge accent strake on lower lateral skirt wing
+        const latWhiteStrake = new THREE.Mesh(beveledBox(0.210, 0.022, 0.042, 0.004, 1), M.whiteTrim);
+        latWhiteStrake.castShadow = true;
+        latWhiteStrake.receiveShadow = true;
+        latWhiteStrake.position.set(-0.260 - LSX, -1.168 - LSY, sz * (1.056 - LSZ));
+        const lwY = new THREE.Vector3(0.370, 0.255, sz * 0.894).normalize();
+        const lwSweep = new THREE.Vector3(-0.170, -0.182, sz * 0.126);
+        const lwX = lwSweep.clone().addScaledVector(lwY, -lwSweep.dot(lwY)).normalize();
+        const lwZ = new THREE.Vector3().crossVectors(lwX, lwY).normalize();
+        latWhiteStrake.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lwX, lwY, lwZ));
+        latPivot.add(latWhiteStrake);
+
+        latPodSpecs.forEach((sp, idx) => {
+          addPart(latPivot, sz > 0 ? latPodGeosR[idx].fairingR : latPodGeosL[idx].fairingL, M.blueLight, [0, 0, 0], [0, 0, 0], [1, 1, 1], `skirt_pod_fairing_${sTag}_${idx}`);
+
+          const dirVec = new THREE.Vector3(
+            sp.pEnd[0] - sp.pStart[0],
+            sp.pEnd[1] - sp.pStart[1],
+            sz * (sp.pEnd[2] - sp.pStart[2])
+          ).normalize();
+
+          const podMount = new THREE.Group();
+          podMount.position.set(sp.pEnd[0] - LSX, sp.pEnd[1] - LSY, sz * (sp.pEnd[2] - LSZ));
+          podMount.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dirVec);
+          latPivot.add(podMount);
+
+          addPart(podMount, new THREE.CylinderGeometry(sp.rPod * 1.02, sp.rPod * 1.00, 0.065, 28), M.whiteTrim, [0, 0.02, 0]);
+
+          const bell = buildRocketNozzle({
+            rBase: sp.rPod * 0.94,
+            rExit: sp.rBell,
+            len: sp.lenBell,
+            radialSegs: 32,
+            ribs: 14,
+            matBell: M.nozzleMetal,
+            plumeLen: 0.34,
+            name: `nozzle_skirt_lat_${sTag}_${idx}`
+          });
+          bell.position.set(0, -0.02, 0);
+          podMount.add(bell);
+        });
+      }
+
+      // 5) Concealed Under-Skirt Heavy Vector Booster Pods (`under_booster_leg_R / L`, pivoted at hip drum root!)
+      const ULX = 0.18, ULY = -0.84, ULZ = 0.41;
+      const toUL = (wx, wy, wz) => [wx - ULX, wy - ULY, wz - ULZ];
+
+      const underPodArmorGeoR = createSplineLoft([
+        { c: toUL( 0.36, -1.04, 0.47), pts: makeSymProfile([[0, 0.12], [0.12, 0.085], [0.14, -0.03], [0.10, -0.13], [0, -0.15]], 4, 0.35) },
+        { c: toUL( 0.18, -1.16, 0.48), pts: makeSymProfile([[0, 0.15], [0.14, 0.10], [0.16, -0.03], [0.115, -0.15], [0, -0.17]], 4, 0.35) },
+        { c: toUL(-0.08, -1.18, 0.47), pts: makeSymProfile([[0, 0.15], [0.14, 0.10], [0.155, -0.03], [0.11, -0.14], [0, -0.16]], 4, 0.35) },
+        { c: toUL(-0.42, -1.11, 0.44), pts: makeSymProfile([[0, 0.125], [0.115, 0.08], [0.13, -0.02], [0.09, -0.11], [0, -0.125]], 4, 0.35) },
+        { c: toUL(-0.68, -1.04, 0.42), pts: makeSymProfile([[0, 0.095], [0.085, 0.06], [0.095, -0.02], [0.065, -0.08], [0, -0.09]], 4, 0.35) }
+      ], 4, { creaseDeg: 40 });
+      const underPodArmorGeoL = mirrorGeometryZ(underPodArmorGeoR);
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        const uLeg = new THREE.Group();
+        uLeg.name = `under_booster_leg_${sTag}`;
+        uLeg.position.set(ULX, ULY, sz * ULZ);
+        lowerPelvis.add(uLeg);
+        skirtPetals.underLeg.push({ node: uLeg, side: sz });
+
+        // Compact recessed hip drum joint, concentric gold ring & internal pylon centered on pivot origin
+        addPart(uLeg, new THREE.CylinderGeometry(0.135, 0.135, 0.20, 24), M.frameDark, [0, 0, 0], [Math.PI / 2, 0, 0]);
+        addPart(uLeg, new THREE.TorusGeometry(0.120, 0.014, 8, 24), M.goldAccent, [0, 0, sz * (0.50 - ULZ)]);
+        addPart(uLeg, beveledBox(0.22, 0.20, 0.16, 0.014, 2), M.frameDark, [0.16 - ULX, -0.94 - ULY, sz * (0.42 - ULZ)], [0, 0, -0.25]);
+        addPart(uLeg, sz > 0 ? underPodArmorGeoR : underPodArmorGeoL, M.blueDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], `under_pod_shell_${sTag}`);
+
+        // Twin Burnt-Copper Aft Vector Nozzles tucked inboard under the rear tail binder!
+        [-0.93, -1.09].forEach((ny, vIdx) => {
+          const nx = vIdx === 0 ? -0.70 : -0.66;
+          const vecHolder = new THREE.Group();
+          vecHolder.position.set(nx - ULX, ny - ULY, sz * (0.33 - ULZ));
+          vecHolder.rotation.set(0, 0, -1.48);
+          uLeg.add(vecHolder);
+
+          addPart(vecHolder, new THREE.CylinderGeometry(0.068, 0.074, 0.16, 22), M.frameDark, [0, -0.05, 0]);
+          const copBell = buildRocketNozzle({
+            rBase: 0.070,
+            rExit: 0.094,
+            len: 0.26,
+            radialSegs: 28,
+            ribs: 12,
+            matBell: M.nozzleCopper,
+            hasGoldBand: true,
+            plumeLen: 0.36,
+            name: `nozzle_underskirt_copper_${sTag}_${vIdx}`
+          });
+          copBell.position.set(0, -0.12, 0);
+          vecHolder.add(copBell);
+        });
+      }
+
+      // 6) Arched Rear Center Tail Binder (`rear_tail_binder`)
+      const rearTail = new THREE.Group();
+      rearTail.name = 'rear_tail_binder';
+      rearTail.position.set(0.14, -0.36, 0);
+      lowerPelvis.add(rearTail);
+      skirtPetals.rearTail = rearTail;
+
+      const RTX = 0.14, RTY = -0.36;
+      const toRT = (wx, wy) => [wx - RTX, wy - RTY, 0];
+
+      const tailStations = [
+        { c: toRT( 0.18, -0.34), pts: makeSymProfile([[0, 0.07], [0.16, 0.05], [0.24, -0.03], [0.18, -0.10], [0, -0.11]], 4, 0.28) },
+        { c: toRT(-0.10, -0.32), pts: makeSymProfile([[0, 0.13], [0.23, 0.09], [0.33, -0.04], [0.26, -0.14], [0, -0.15]], 4, 0.28) },
+        { c: toRT(-0.46, -0.44), pts: makeSymProfile([[0, 0.135], [0.21, 0.085], [0.29, -0.04], [0.23, -0.14], [0, -0.15]], 4, 0.28) },
+        { c: toRT(-0.88, -0.60), pts: makeSymProfile([[0, 0.105], [0.155, 0.062], [0.215, -0.03], [0.165, -0.11], [0, -0.12]], 4, 0.26) },
+        { c: toRT(-1.26, -0.72), pts: makeSymProfile([[0, 0.070], [0.105, 0.042], [0.140, -0.02], [0.105, -0.075], [0, -0.085]], 4, 0.24) },
+        { c: toRT(-1.42, -0.77), pts: makeSymProfile([[0, 0.044], [0.068, 0.025], [0.088, -0.015], [0.064, -0.045], [0, -0.052]], 4, 0.22) }
+      ];
+      addPart(rearTail, createSplineLoft(tailStations, 5, { creaseDeg: 38 }), M.blueMain, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'rear_tail_carapace');
+
+      const tailTipStations = [
+        { c: toRT(-1.32, -0.74), pts: makeSymProfile([[0, 0.048], [0.078, 0.028], [0.105, -0.018], [0.078, -0.052], [0, -0.058]], 3, 0.22) },
+        { c: toRT(-1.48, -0.79), pts: makeSymProfile([[0, 0.025], [0.046, 0.015], [0.058, -0.008], [0.042, -0.024], [0, -0.028]], 3, 0.22) }
+      ];
+      addPart(rearTail, createSplineLoft(tailTipStations, 3, { creaseDeg: 38 }), M.whiteTrim, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'rear_tail_white_tip');
+
+      const grilleGroup = new THREE.Group();
+      grilleGroup.position.set(-0.62 - RTX, -0.376 - RTY, 0);
+      grilleGroup.rotation.z = 0.41;
+      rearTail.add(grilleGroup);
+      addPart(grilleGroup, beveledBox(0.42, 0.036, 0.16, 0.008, 1), M.frameDark);
+      addPart(grilleGroup, new THREE.BoxGeometry(0.36, 0.040, 0.12), M.frameBlack);
+      for (let r = 0; r < 6; r++) {
+        addPart(grilleGroup, beveledBox(0.036, 0.044, 0.115, 0.004, 1), M.silverHousing, [-0.14 + r * 0.056, 0.005, 0]);
+      }
+
+      const tailBoltSpecs = [
+        { x: -0.30, y: -0.416, z: 0.312, nx: -0.284, ny:  0.488, nz: 0.825 },
+        { x: -0.51, y: -0.494, z: 0.281, nx: -0.294, ny:  0.444, nz: 0.847 },
+        { x: -0.72, y: -0.573, z: 0.245, nx: -0.315, ny:  0.444, nz: 0.839 },
+        { x: -0.93, y: -0.647, z: 0.205, nx: -0.036, ny: -0.433, nz: 0.901 },
+        { x: -1.14, y: -0.710, z: 0.164, nx: -0.059, ny: -0.441, nz: 0.896 }
+      ];
+
+      for (const sz of [1, -1]) {
+        const sTag = sz > 0 ? 'R' : 'L';
+        // Flush surface-aligned gold intake accent on upper-side carapace of rear tail binder
+        const tailGold = new THREE.Mesh(beveledBox(0.115, 0.022, 0.032, 0.004, 1), M.goldAccent);
+        tailGold.castShadow = true;
+        tailGold.receiveShadow = true;
+        tailGold.position.set(-0.30 - RTX, -0.291 - RTY, sz * 0.220);
+        const tgY = new THREE.Vector3(-0.357, 0.907, sz * 0.226).normalize();
+        const tgSpine = new THREE.Vector3(-0.94, -0.34, 0.0);
+        const tgX = tgSpine.clone().addScaledVector(tgY, -tgSpine.dot(tgY)).normalize();
+        const tgZ = new THREE.Vector3().crossVectors(tgX, tgY).normalize();
+        tailGold.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tgX, tgY, tgZ));
+        rearTail.add(tailGold);
+
+        // 5 flush titanium fastener rivets aligned to local tail flank surface normals
+        for (let b = 0; b < tailBoltSpecs.length; b++) {
+          const bs = tailBoltSpecs[b];
+          const bMesh = new THREE.Mesh(boltGeo, M.silverHousing);
+          bMesh.castShadow = true;
+          bMesh.receiveShadow = true;
+          bMesh.position.set(bs.x - RTX, bs.y - RTY, sz * bs.z);
+          const bNorm = new THREE.Vector3(bs.nx, bs.ny, sz * bs.nz).normalize();
+          bMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bNorm);
+          rearTail.add(bMesh);
+        }
+      }
+
+      /* =========================================================================
+       * 5. SCENE, RENDERER, STUDIO / HANGAR LIGHTING & SCROLLING SHOOTER STAGE
+       * ========================================================================= */
+      const viewport = document.getElementById('viewport');
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      viewport.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 160);
+      camera.position.set(4.15, 1.15, 4.65);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.08, -0.05, 0);
+      controls.minDistance = 0.9;
+      controls.maxDistance = 45;
+
+      const hemiLight = new THREE.HemisphereLight(0xf4f9ff, 0x7b93b8, 1.55);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.20);
+      keyLight.position.set(4.5, 6.5, 5.2);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 20;
+      const sc = 3.2;
+      keyLight.shadow.camera.left = -sc; keyLight.shadow.camera.right = sc;
+      keyLight.shadow.camera.top = sc; keyLight.shadow.camera.bottom = -sc;
+      keyLight.shadow.bias = -0.0006;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xb8d4ff, 1.25);
+      fillLight.position.set(-5.0, 2.5, -4.8);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0x88ecff, 1.05);
+      rimLight.position.set(-4.2, 4.0, 3.5);
+      scene.add(rimLight);
+
+      const underBounce = new THREE.DirectionalLight(0x9ec0f8, 0.85);
+      underBounce.position.set(1.5, -5.0, 0.0);
+      scene.add(underBounce);
+
+      const stageGroup = new THREE.Group();
+      stageGroup.name = 'scrolling_stage_helper';
+      scene.add(stageGroup);
+
+      const gridHelper = new THREE.GridHelper(24, 48, 0x4b7bec, 0x94a9c9);
+      gridHelper.position.set(0, -1.75, 0);
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = 0.32;
+      stageGroup.add(gridHelper);
+
+      const shadowCatcher = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 24),
+        new THREE.ShadowMaterial({ opacity: 0.16 })
+      );
+      shadowCatcher.rotation.x = -Math.PI / 2;
+      shadowCatcher.position.y = -1.751;
+      shadowCatcher.receiveShadow = true;
+      stageGroup.add(shadowCatcher);
+
+      const speedLines = [];
+      const speedLineGeo = new THREE.BoxGeometry(0.65, 0.012, 0.012);
+      const speedLineMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.35 });
+      for (let i = 0; i < 26; i++) {
+        const sl = new THREE.Mesh(speedLineGeo, speedLineMat);
+        sl.position.set((Math.random() - 0.5) * 14, -1.5 + Math.random() * 3.4, -2.5 - Math.random() * 4.0);
+        stageGroup.add(sl);
+        speedLines.push({ mesh: sl, speed: 6 + Math.random() * 8 });
+      }
+
+      const vfxGroup = new THREE.Group();
+      vfxGroup.name = 'weapon_vfx_group';
+      scene.add(vfxGroup);
+
+      let studioMode = true;
+      function applyLightingMode(isStudio) {
+        studioMode = isStudio;
+        if (isStudio) {
+          scene.background = new THREE.Color(0xe3ebf5);
+          scene.fog = new THREE.Fog(0xe3ebf5, 32, 70);
+          hemiLight.color.setHex(0xf6faff);
+          hemiLight.groundColor.setHex(0x88a0c4);
+          hemiLight.intensity = 1.60;
+          keyLight.intensity = 2.15;
+          fillLight.intensity = 1.30;
+          rimLight.intensity = 0.90;
+          gridHelper.material.opacity = 0.30;
+          shadowCatcher.material.opacity = 0.15;
+        } else {
+          scene.background = new THREE.Color(0x0b111d);
+          scene.fog = new THREE.Fog(0x0b111d, 28, 65);
+          hemiLight.color.setHex(0x8ab8ff);
+          hemiLight.groundColor.setHex(0x182235);
+          hemiLight.intensity = 0.75;
+          keyLight.intensity = 2.45;
+          fillLight.intensity = 0.85;
+          rimLight.intensity = 1.75;
+          gridHelper.material.opacity = 0.22;
+          shadowCatcher.material.opacity = 0.42;
+        }
+      }
+      applyLightingMode(true);
+
+      /* =========================================================================
+       * 6. COMPUTE EXACT GEOMETRY TELEMETRY & BOUNDING BOX (EXCLUDING VFX)
+       * ========================================================================= */
+      function computeModelStats(root) {
+        root.updateMatrixWorld(true);
+        let tris = 0, verts = 0, meshes = 0;
+        const matSet = new Set();
+        const box = new THREE.Box3();
+        const vTmp = new THREE.Vector3();
+
+        root.traverse((obj) => {
+          if (obj.userData && obj.userData.isVfx) return;
+          let p = obj.parent;
+          while (p) {
+            if (p.userData && p.userData.isVfx) return;
+            p = p.parent;
+          }
+          if (obj.isMesh && obj.geometry) {
+            meshes++;
+            const g = obj.geometry;
+            const pos = g.attributes.position;
+            if (pos) {
+              verts += pos.count;
+              tris += g.index ? (g.index.count / 3) : (pos.count / 3);
+              for (let i = 0; i < pos.count; i++) {
+                vTmp.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+                box.expandByPoint(vTmp);
+              }
+            }
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => matSet.add(m));
+            else if (obj.material) matSet.add(obj.material);
+          }
+        });
+
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        return { tris: Math.round(tris), verts, meshes, mats: matSet.size, size, box };
+      }
+
+      const modelStats = computeModelStats(playerRoot);
+      document.getElementById('stat-tris').textContent = `${modelStats.tris.toLocaleString()} / 100,000`;
+      document.getElementById('stat-verts').textContent = modelStats.verts.toLocaleString();
+      document.getElementById('stat-dims').textContent =
+        `${modelStats.size.x.toFixed(2)}m × ${modelStats.size.y.toFixed(2)}m × ${modelStats.size.z.toFixed(2)}m`;
+      document.getElementById('stat-meshes').textContent = modelStats.meshes.toLocaleString();
+      document.getElementById('stat-mats').textContent = `${modelStats.mats}`;
+
+      const budgetPill = document.getElementById('stat-budget-pill');
+      if (modelStats.tris <= 100000) {
+        budgetPill.textContent = `${((modelStats.tris / 100000) * 100).toFixed(1)}% OK`;
+        budgetPill.className = 'pill-ok';
+      } else {
+        budgetPill.textContent = 'OVER 100k';
+        budgetPill.className = 'pill-warn';
+      }
+
+      window.__P01_STATS__ = modelStats;
+
+      /* =========================================================================
+       * 7. CAMERA PRESETS (TRUE TELEPHOTO 3-VIEW ORTHO + SIDE-SCROLLING GAME VIEW)
+       * ========================================================================= */
+      const CAM_PRESETS = {
+        game:         { pos: [0.05, -0.04, 8.60],  tgt: [0.05, -0.06, 0.0], fov: 28 },
+        hero:         { pos: [4.15, 1.15, 4.65],   tgt: [-0.08, -0.05, 0.0], fov: 34 },
+        // Telephoto FOV=8.8 at 24m distance eliminates perspective parallax for true 1:1 3-view orthographic inspection!
+        front:        { pos: [24.0, 0.00, 0.00],   tgt: [0.00, 0.00, 0.0], fov: 8.8 },
+        refSide:      { pos: [-0.13, 0.00, -24.5], tgt: [-0.13, 0.00, 0.0], fov: 8.8 },
+        top:          { pos: [-0.13, 25.0, 0.001], tgt: [-0.13, 0.00, 0.0], fov: 8.8, up: [1, 0, 0] },
+        rear:         { pos: [-6.40, 0.10, 0.00],  tgt: [0.00, -0.05, 0.0], fov: 30 },
+        rearDiag:     { pos: [-4.50, 0.90, 3.85],  tgt: [-0.10, -0.08, 0.0], fov: 34 },
+        cockpitClose: { pos: [2.25, 0.65, 1.65],   tgt: [0.48, 0.32, 0.25], fov: 32 },
+        skirtClose:   { pos: [-1.85, -0.65, 2.35], tgt: [-0.15, -0.88, 0.45], fov: 32 }
+      };
+
+      let camAnim = null;
+      function setCameraPreset(key, instant = false) {
+        const p = CAM_PRESETS[key];
+        if (!p) return;
+        document.querySelectorAll('[data-cam]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.cam === key);
+        });
+        const targetUp = p.up ? new THREE.Vector3(...p.up) : new THREE.Vector3(0, 1, 0);
+        if (instant) {
+          camera.fov = p.fov;
+          camera.up.copy(targetUp);
+          camera.position.set(...p.pos);
+          controls.target.set(...p.tgt);
+          camera.updateProjectionMatrix();
+          controls.update();
+          camAnim = null;
+        } else {
+          camAnim = {
+            t: 0,
+            dur: 0.55,
+            p0: camera.position.clone(),
+            p1: new THREE.Vector3(...p.pos),
+            t0: controls.target.clone(),
+            t1: new THREE.Vector3(...p.tgt),
+            f0: camera.fov,
+            f1: p.fov,
+            u0: camera.up.clone(),
+            u1: targetUp
+          };
+        }
+      }
+      window.__setCamPreset = (k) => setCameraPreset(k, true);
+
+      document.querySelectorAll('[data-cam]').forEach((btn) => {
+        btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam, false));
+      });
+
+      /* =========================================================================
+       * 8. PROCEDURAL WEB AUDIO SFX, WEAPON FIRING & FLIGHT GIMMICKS
+       * ========================================================================= */
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      }
+
+      function playLaserShot(isCharge = false) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = isCharge ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(isCharge ? 620 : 1150, now);
+        osc.frequency.exponentialRampToValueAtTime(isCharge ? 95 : 220, now + (isCharge ? 0.28 : 0.09));
+        gain.gain.setValueAtTime(isCharge ? 0.16 : 0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isCharge ? 0.30 : 0.095));
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + (isCharge ? 0.31 : 0.10));
+      }
+
+      const activeBolts = [];
+      const activeFlashes = [];
+      const boltGeoRapid = new THREE.BoxGeometry(0.55, 0.036, 0.036);
+      const boltGeoCharge = new THREE.BoxGeometry(1.15, 0.085, 0.085);
+      const boltMatCyan = new THREE.MeshBasicMaterial({ color: 0x7ef9ff });
+      const boltMatCore = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const flashGeo = new THREE.SphereGeometry(0.09, 10, 8);
+
+      function fireFromMuzzle(mzObj, isCharge = false) {
+        const worldPos = new THREE.Vector3();
+        mzObj.node.getWorldPosition(worldPos);
+
+        const bolt = new THREE.Group();
+        bolt.position.copy(worldPos);
+        const dir = new THREE.Vector3(1, 0, 0).applyQuaternion(playerRoot.quaternion).normalize();
+        bolt.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+
+        const bMesh = new THREE.Mesh(isCharge ? boltGeoCharge : boltGeoRapid, boltMatCyan);
+        const cMesh = new THREE.Mesh(isCharge ? boltGeoRapid : new THREE.BoxGeometry(0.32, 0.018, 0.018), boltMatCore);
+        bolt.add(bMesh, cMesh);
+        vfxGroup.add(bolt);
+        activeBolts.push({ mesh: bolt, vel: dir.multiplyScalar(isCharge ? 34 : 26), life: 0.75 });
+
+        const fl = new THREE.Mesh(flashGeo, boltMatCyan);
+        fl.position.copy(worldPos);
+        fl.scale.setScalar(isCharge ? 1.9 : 0.9);
+        vfxGroup.add(fl);
+        activeFlashes.push({ mesh: fl, life: 0.065 });
+
+        if (mzObj.recoilNode) {
+          mzObj.recoilNode.position.x = isCharge ? -0.085 : -0.045;
+        }
+      }
+
+      const FLIGHT_MODES = [
+        { key: 'HOVER',   label: '飛行: ホバー待機',         tel: 'MODE: HOVER',      thrust: 0.45 },
+        { key: 'SCROLL',  label: '飛行: 横スクロール機動',     tel: 'MODE: MANEUVER',   thrust: 0.72 },
+        { key: 'SURGE',   label: '飛行: 前進・後退ベクタリング', tel: 'MODE: SURGE-VEC',  thrust: 0.78 },
+        { key: 'BOOST',   label: '飛行: ハイブースト展開',     tel: 'MODE: HIGH-BOOST', thrust: 1.00 },
+        { key: 'STATIC',  label: '飛行: 基準静止 (3面図)',     tel: 'MODE: ORTHO-REF',  thrust: 0.00 }
+      ];
+      let flightModeIdx = 0;
+      let rapidFireOn = false;
+      let rapidTimer = 0;
+      let rapidAlt = 0;
+      let canopyOpen = false;
+      let canopyProgress = 0;
+      let stageVisible = true;
+      let chargeRecoil = 0;
+
+      const manualRig = { wingPitch: 0, wingSpread: 0, thrusterDown: 0, waistPitch: 0, waistRoll: 0, skirtFlare: 0, skirtSwing: 0, thrustOverride: null };
+
+      // Optional keyboard surge test (A/D or Left/Right arrow keys for manual forward/backward vectoring)
+      const keyState = { fwd: false, rev: false };
+      let keySurgePos = 0;
+      let keySurgeVel = 0;
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keyState.fwd = true;
+        if (e.code === 'ArrowLeft'  || e.code === 'KeyA') keyState.rev = true;
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keyState.fwd = false;
+        if (e.code === 'ArrowLeft'  || e.code === 'KeyA') keyState.rev = false;
+      });
+
+      const btnFlight = document.getElementById('btn-flight-mode');
+      btnFlight.addEventListener('click', () => {
+        flightModeIdx = (flightModeIdx + 1) % FLIGHT_MODES.length;
+        const fm = FLIGHT_MODES[flightModeIdx];
+        btnFlight.textContent = fm.label;
+        btnFlight.classList.toggle('active-cyan', fm.key !== 'STATIC');
+        document.getElementById('tel-mode').textContent = fm.tel;
+        manualRig.thrustOverride = null;
+        showToast(fm.label);
+      });
+      window.__setFlightMode = (idx) => {
+        flightModeIdx = idx;
+        const fm = FLIGHT_MODES[flightModeIdx];
+        btnFlight.textContent = fm.label;
+        document.getElementById('tel-mode').textContent = fm.tel;
+      };
+
+      const btnRapid = document.getElementById('btn-fire-rapid');
+      btnRapid.addEventListener('click', () => {
+        ensureAudio();
+        rapidFireOn = !rapidFireOn;
+        btnRapid.textContent = `メイン連射: ${rapidFireOn ? 'ON' : 'OFF'}`;
+        btnRapid.classList.toggle('active-gold', rapidFireOn);
+      });
+
+      document.getElementById('btn-fire-charge').addEventListener('click', () => {
+        ensureAudio();
+        weaponMuzzles.forEach((m) => fireFromMuzzle(m, true));
+        chargeRecoil = 1.0;
+        playLaserShot(true);
+        showToast('肩部ツインキャノン チャージ斉射！');
+      });
+
+      const btnCanopy = document.getElementById('btn-canopy');
+      btnCanopy.addEventListener('click', () => {
+        canopyOpen = !canopyOpen;
+        btnCanopy.textContent = `キャノピー: ${canopyOpen ? '開' : '閉'}`;
+        btnCanopy.classList.toggle('active', canopyOpen);
+      });
+
+      const btnGrid = document.getElementById('btn-grid');
+      btnGrid.addEventListener('click', () => {
+        stageVisible = !stageVisible;
+        stageGroup.visible = stageVisible;
+        btnGrid.textContent = `スクロール床: ${stageVisible ? 'ON' : 'OFF'}`;
+        btnGrid.classList.toggle('active', stageVisible);
+      });
+      window.__setStageVisible = (v) => { stageVisible = v; stageGroup.visible = v; };
+
+      const btnLight = document.getElementById('btn-light');
+      btnLight.addEventListener('click', () => {
+        applyLightingMode(!studioMode);
+        btnLight.textContent = `照明: ${studioMode ? '設定画スタジオ' : '格納庫ダーク'}`;
+      });
+
+      const hudBody = document.getElementById('hud-body');
+      const btnHudCollapse = document.getElementById('btn-hud-collapse');
+      btnHudCollapse.addEventListener('click', () => {
+        const c = hudBody.classList.toggle('collapsed');
+        btnHudCollapse.textContent = c ? '▲' : '▼';
+      });
+
+      const rigWrap = document.getElementById('rig-wrap');
+      document.getElementById('btn-rig-toggle').addEventListener('click', () => {
+        const c = rigWrap.classList.toggle('collapsed');
+        document.getElementById('rig-caret').textContent = c ? '◀' : '▼';
+      });
+
+      function bindSlider(id, valId, key, unit = '°') {
+        const sl = document.getElementById(id);
+        const vl = document.getElementById(valId);
+        sl.addEventListener('input', () => {
+          const v = Number(sl.value);
+          vl.textContent = `${v}${unit}`;
+          if (key === 'thrustOverride') manualRig.thrustOverride = v / 100;
+          else manualRig[key] = v;
+        });
+      }
+      bindSlider('sl-wing-pitch', 'val-wing-pitch', 'wingPitch');
+      bindSlider('sl-wing-spread', 'val-wing-spread', 'wingSpread');
+      bindSlider('sl-thruster-down', 'val-thruster-down', 'thrusterDown');
+      bindSlider('sl-waist-pitch', 'val-waist-pitch', 'waistPitch');
+      bindSlider('sl-waist-roll', 'val-waist-roll', 'waistRoll');
+      bindSlider('sl-skirt-flare', 'val-skirt-flare', 'skirtFlare');
+      bindSlider('sl-skirt-swing', 'val-skirt-swing', 'skirtSwing');
+      bindSlider('sl-thrust', 'val-thrust', 'thrustOverride', '%');
+
+      document.getElementById('btn-rig-reset').addEventListener('click', () => {
+        ['sl-wing-pitch', 'sl-wing-spread', 'sl-thruster-down', 'sl-waist-pitch', 'sl-waist-roll', 'sl-skirt-flare', 'sl-skirt-swing'].forEach((id) => {
+          document.getElementById(id).value = '0';
+        });
+        document.getElementById('val-wing-pitch').textContent = '0°';
+        document.getElementById('val-wing-spread').textContent = '0°';
+        document.getElementById('val-thruster-down').textContent = '0°';
+        document.getElementById('val-waist-pitch').textContent = '0°';
+        document.getElementById('val-waist-roll').textContent = '0°';
+        document.getElementById('val-skirt-flare').textContent = '0°';
+        document.getElementById('val-skirt-swing').textContent = '0°';
+        manualRig.wingPitch = 0; manualRig.wingSpread = 0; manualRig.thrusterDown = 0;
+        manualRig.waistPitch = 0; manualRig.waistRoll = 0;
+        manualRig.skirtFlare = 0; manualRig.skirtSwing = 0; manualRig.thrustOverride = null;
+        showToast('リグ角度を基準姿勢にリセットしました');
+      });
+
+      document.getElementById('btn-glb').addEventListener('click', () => {
+        showToast('GLBデータを生成中...');
+        const hiddenVfx = [];
+        playerRoot.traverse((o) => {
+          if (o.userData && o.userData.isVfx && o.visible) {
+            o.visible = false;
+            hiddenVfx.push(o);
+          }
+        });
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          playerRoot,
+          (result) => {
+            hiddenVfx.forEach((o) => { o.visible = true; });
+            const blob = new Blob([result], { type: 'model/gltf-binary' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'STACHEL_Player_P01.glb';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+            showToast(`STACHEL_Player_P01.glb を書き出しました (${modelStats.tris.toLocaleString()} tris)`);
+          },
+          (err) => {
+            hiddenVfx.forEach((o) => { o.visible = true; });
+            showError(err);
+          },
+          { binary: true, onlyVisible: true }
+        );
+      });
+
+      /* =========================================================================
+       * 9. 60FPS ANIMATION & ARTICULATED RIG LOOP
+       * ========================================================================= */
+      const clock = new THREE.Clock();
+      const D2R = Math.PI / 180;
+      const thrustBarEl = document.getElementById('tel-thrust-bar');
+      const thrustValEl = document.getElementById('tel-thrust-val');
+      const telModeEl = document.getElementById('tel-mode');
+      let curMainDownDeg = 0;
+      let curBellyDownDeg = 0;
+      let curSkirtSwingDeg = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        if (camAnim) {
+          camAnim.t += dt / camAnim.dur;
+          const k = camAnim.t >= 1 ? 1 : 1 - Math.pow(1 - camAnim.t, 3);
+          camera.position.lerpVectors(camAnim.p0, camAnim.p1, k);
+          controls.target.lerpVectors(camAnim.t0, camAnim.t1, k);
+          camera.up.lerpVectors(camAnim.u0, camAnim.u1, k).normalize();
+          camera.fov = camAnim.f0 + (camAnim.f1 - camAnim.f0) * k;
+          camera.updateProjectionMatrix();
+          if (camAnim.t >= 1) camAnim = null;
+        }
+
+        // Smooth keyboard surge input (+1 = forward +X, -1 = backward -X)
+        const keyInput = (keyState.fwd ? 1 : 0) - (keyState.rev ? 1 : 0);
+        keySurgeVel += (keyInput - keySurgeVel) * Math.min(1, dt * 7.5);
+        if (Math.abs(keyInput) > 0) {
+          keySurgePos = Math.max(-0.55, Math.min(0.55, keySurgePos + keySurgeVel * dt * 1.4));
+        } else {
+          keySurgePos += (0 - keySurgePos) * Math.min(1, dt * 3.5);
+        }
+
+        const fm = FLIGHT_MODES[flightModeIdx];
+        let bobY = 0, bobX = 0, rootPitch = 0, rootRoll = 0;
+        let autoWingPitch = 0, autoWingSpread = 0, autoWaistPitch = 0, autoSkirtFlare = 0;
+        let autoMainDown = 0, autoBellyDown = 0, autoSkirtSwing = 0;
+        let surgeDir = 0; // +1 = accelerating forward (+X), -1 = braking/retreating (-X)
+
+        if (fm.key === 'HOVER') {
+          bobY = Math.sin(t * 2.2) * 0.05;
+          rootPitch = Math.sin(t * 1.5) * 0.02;
+          autoWingSpread = Math.sin(t * 2.2) * 1.2;
+          autoSkirtFlare = 1.2 + Math.sin(t * 2.2 + 0.6) * 1.2;
+          // Downward-angled hover stabilization vectoring (shoulder + lower thruster skirt)
+          autoMainDown = 26.0 + Math.sin(t * 2.2) * 4.5;
+          autoBellyDown = 32.0 + Math.sin(t * 2.2) * 5.5;
+          autoSkirtSwing = 4.5 + Math.sin(t * 2.2 + 0.4) * 1.8;
+        } else if (fm.key === 'SCROLL') {
+          bobY = Math.sin(t * 1.8) * 0.36;
+          bobX = Math.cos(t * 1.1) * 0.32;
+          const vy = Math.cos(t * 1.8);
+          surgeDir = -Math.sin(t * 1.1); // +1 when moving forward (+X), -1 when retreating (-X)
+          rootRoll = -vy * 0.24;
+          rootPitch = -surgeDir * 0.11;
+          autoWaistPitch = -surgeDir * 6.5;
+          autoWingPitch = vy * 7.5;
+          autoWingSpread = 5.0 + Math.abs(vy) * 6.0;
+          autoSkirtFlare = 6.0 + Math.sin(t * 3.6) * 4.5;
+          // Forward (+1): rear thrusters tuck horizontal (-7 deg skirt); Retreat (-1): swing down (+15 deg skirt)
+          autoMainDown   = 33.0 - surgeDir * 23.0;
+          autoBellyDown  = 32.0 - surgeDir * 42.0;
+          autoSkirtSwing = 4.0 - surgeDir * 11.0;
+        } else if (fm.key === 'SURGE') {
+          bobX = Math.sin(t * 1.35) * 0.55;
+          bobY = Math.sin(t * 2.7) * 0.06;
+          surgeDir = Math.cos(t * 1.35); // +1 moving forward (+X), -1 moving backward (-X)
+          rootPitch = -surgeDir * 0.13;
+          autoWaistPitch = -surgeDir * 7.5;
+          autoWingPitch = -surgeDir * 4.0;
+          autoWingSpread = 4.0 + Math.max(0, surgeDir) * 7.0;
+          autoSkirtFlare = 5.0 + Math.max(0, surgeDir) * 6.0;
+          // Pronounced forward/backward thrust vectoring showcase (upper + lower thrusters in concert!)
+          autoMainDown   = 36.0 - surgeDir * 26.0; // +10 deg (FWD boost) <-> +62 deg (REV downward brake)
+          autoBellyDown  = 34.0 - surgeDir * 46.0; // -12 deg (FWD boost) <-> +80 deg (REV forward-down brake)
+          autoSkirtSwing = 4.0 - surgeDir * 14.0;  // -10 deg (FWD rear thrust) <-> +18 deg (REV downward brake)
+          telModeEl.textContent = surgeDir >= 0.15 ? 'MODE: SURGE (FWD ▶)' : (surgeDir <= -0.15 ? 'MODE: SURGE (◀ REV)' : 'MODE: SURGE (HOVER)');
+        } else if (fm.key === 'BOOST') {
+          bobY = Math.sin(t * 8.5) * 0.014;
+          rootPitch = -0.14;
+          autoWaistPitch = -8.0;
+          autoWingPitch = -10.0;
+          autoWingSpread = 12.0;
+          autoSkirtFlare = 14.0;
+          // Maximum horizontal rearward thrust across both upper and lower thrusters
+          autoMainDown = 14.0;
+          autoBellyDown = -14.0;
+          autoSkirtSwing = -10.0;
+        }
+
+        // Blend manual keyboard A/D surge on top in any non-STATIC mode
+        if (fm.key !== 'STATIC' && Math.abs(keySurgeVel) > 0.01) {
+          bobX += keySurgePos;
+          rootPitch += -keySurgeVel * 0.11;
+          autoWaistPitch += -keySurgeVel * 6.0;
+          autoMainDown   += -keySurgeVel * 24.0;
+          autoBellyDown  += -keySurgeVel * 40.0;
+          autoSkirtSwing += -keySurgeVel * 13.0;
+        }
+
+        chargeRecoil = Math.max(0, chargeRecoil - dt * 3.6);
+        playerRoot.position.set(bobX - chargeRecoil * 0.09, bobY, 0);
+        playerRoot.rotation.set(rootRoll + manualRig.waistRoll * D2R, 0, rootPitch);
+
+        waistPivot.rotation.z = (autoWaistPitch + manualRig.waistPitch) * D2R + chargeRecoil * 0.08;
+
+        for (let i = 0; i < shoulderPivots.length; i++) {
+          const sp = shoulderPivots[i];
+          sp.binder.rotation.z = (autoWingPitch + manualRig.wingPitch) * D2R;
+          sp.binder.rotation.x = -sp.side * (autoWingSpread + manualRig.wingSpread) * D2R;
+        }
+
+        // Smoothly articulate shoulder thrusters & root-pivoted lower skirt thrusters
+        const targetMainDown   = Math.max(-5, Math.min(75, autoMainDown + manualRig.thrusterDown));
+        const targetBellyDown  = Math.max(-18, Math.min(90, autoBellyDown + manualRig.thrusterDown));
+        const targetSkirtSwing = Math.max(-14, Math.min(22, autoSkirtSwing + manualRig.skirtSwing));
+        const vecLerp = fm.key === 'STATIC' ? Math.min(1, dt * 14) : Math.min(1, dt * 8.5);
+        curMainDownDeg   += (targetMainDown - curMainDownDeg) * vecLerp;
+        curBellyDownDeg  += (targetBellyDown - curBellyDownDeg) * vecLerp;
+        curSkirtSwingDeg += (targetSkirtSwing - curSkirtSwingDeg) * vecLerp;
+
+        for (let i = 0; i < shoulderThrusterPivots.length; i++) {
+          const stp = shoulderThrusterPivots[i];
+          stp.mainPivot.rotation.z  = stp.mainBaseZ + curMainDownDeg * D2R;
+          stp.bellyPivot.rotation.z = stp.bellyBaseZ + curBellyDownDeg * D2R;
+        }
+
+        const flareRad = (autoSkirtFlare + manualRig.skirtFlare) * D2R;
+        const skirtSwingRad = curSkirtSwingDeg * D2R;
+        const downClearanceFlare = Math.max(0, curSkirtSwingDeg) * 0.20 * D2R;
+
+        if (skirtPetals.frontCenter) skirtPetals.frontCenter.rotation.z = flareRad * 0.45 - skirtSwingRad * 0.20;
+        if (skirtPetals.rearTail) skirtPetals.rearTail.rotation.z = -flareRad * 0.55 + skirtSwingRad * 0.45;
+        for (const fs of skirtPetals.frontSide) {
+          fs.node.rotation.x = -fs.side * flareRad * 0.45;
+          fs.node.rotation.z = flareRad * 0.35 - skirtSwingRad * 0.18;
+        }
+        for (const ls of skirtPetals.lateral) {
+          ls.node.rotation.x = -ls.side * (flareRad * 0.85 + downClearanceFlare);
+          ls.node.rotation.z = skirtSwingRad;
+        }
+        for (const ul of skirtPetals.underLeg) {
+          ul.node.rotation.z = skirtSwingRad * 1.15;
+        }
+
+        const targetCanopy = canopyOpen ? 1 : 0;
+        canopyProgress += (targetCanopy - canopyProgress) * Math.min(1, dt * 6.5);
+        canopyHinge.rotation.z = canopyProgress * 0.78;
+
+        for (let i = 0; i < cannonRecoilNodes.length; i++) {
+          cannonRecoilNodes[i].position.x += (0 - cannonRecoilNodes[i].position.x) * Math.min(1, dt * 16);
+        }
+
+        if (rapidFireOn) {
+          rapidTimer -= dt;
+          if (rapidTimer <= 0) {
+            rapidTimer = 0.072;
+            rapidAlt = (rapidAlt + 1) % 2;
+            weaponMuzzles.forEach((m, idx) => {
+              if (m.type === 'cannon' || (idx % 2 === rapidAlt)) {
+                fireFromMuzzle(m, false);
+              }
+            });
+            playLaserShot(false);
+          }
+        }
+
+        for (let i = activeBolts.length - 1; i >= 0; i--) {
+          const b = activeBolts[i];
+          b.mesh.position.addScaledVector(b.vel, dt);
+          b.life -= dt;
+          if (b.life <= 0) {
+            vfxGroup.remove(b.mesh);
+            activeBolts.splice(i, 1);
+          }
+        }
+        for (let i = activeFlashes.length - 1; i >= 0; i--) {
+          const f = activeFlashes[i];
+          f.life -= dt;
+          f.mesh.scale.multiplyScalar(0.86);
+          if (f.life <= 0) {
+            vfxGroup.remove(f.mesh);
+            activeFlashes.splice(i, 1);
+          }
+        }
+
+        const baseThrust = manualRig.thrustOverride !== null ? manualRig.thrustOverride : fm.thrust;
+        const liveThrust = fm.key === 'STATIC' && manualRig.thrustOverride === null
+          ? 0
+          : Math.min(1, Math.max(0, baseThrust + Math.sin(t * 22) * 0.03));
+
+        const pct = Math.round(liveThrust * 100);
+        thrustBarEl.style.width = `${pct}%`;
+        thrustValEl.textContent = `${pct}%`;
+
+        for (let i = 0; i < thrusterPlumes.length; i++) {
+          const tp = thrusterPlumes[i];
+          tp.group.visible = liveThrust > 0.02;
+          if (tp.group.visible) {
+            const flicker = 0.90 + 0.14 * Math.sin(t * 38 + tp.phase);
+            const sy = (0.25 + liveThrust * 1.15) * flicker;
+            const sxz = 0.72 + liveThrust * 0.36;
+            tp.group.scale.set(sxz, sy, sxz);
+          }
+        }
+
+        if (stageVisible && fm.key !== 'STATIC') {
+          const scrollMult = fm.key === 'BOOST' ? 2.4 : (fm.key === 'SCROLL' ? 1.45 : 0.65);
+          gridHelper.position.x = -((t * 3.5 * scrollMult) % 0.5);
+          for (let i = 0; i < speedLines.length; i++) {
+            const sl = speedLines[i];
+            sl.mesh.visible = true;
+            sl.mesh.position.x -= sl.speed * scrollMult * dt;
+            if (sl.mesh.position.x < -8) sl.mesh.position.x = 8;
+          }
+        } else if (stageVisible) {
+          for (let i = 0; i < speedLines.length; i++) speedLines[i].mesh.visible = false;
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    } catch (err) {
+      showError(err);
+    }
+  </script>
+</body>
+</html>

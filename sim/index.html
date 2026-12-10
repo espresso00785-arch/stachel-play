@@ -215,6 +215,7 @@
   </div>
 
   <script src="./enemy_assets.js"></script>
+  <script src="./player_assets.js"></script>
   <script>
     const D2R = Math.PI / 180;
     const R = a => (Math.random() - 0.5) * 2 * a;
@@ -519,7 +520,106 @@
       }
     }
 
-    // Procedural 3D meshes for player, drone, deck, bullets, sparks
+    // ---- Load baked 3D PLAYER_ASSETS (P-01 Heavy Flight Unit) ----
+    let P01_GPU = null;
+    if (typeof PLAYER_ASSETS !== 'undefined' && PLAYER_ASSETS.assets && PLAYER_ASSETS.assets.P01) {
+      for (const [k, m] of Object.entries(PLAYER_ASSETS.mats)) {
+        const cc = m.col.map(v => Math.min(1, v * 1.25));
+        MATS[k] = { col: m.map ? [0.24, 0.28, 0.36] : cc, _col: cc, rough: m.rough, metal: m.metal, em: m.em, opac: m.opac, map: null, emMap: null, _map: m.map, _em: m.emMap };
+      }
+      for (const [k, t] of Object.entries(PLAYER_ASSETS.texs)) {
+        const i0 = t.d.indexOf(','), bs = atob(t.d.slice(i0 + 1)), u8 = new Uint8Array(bs.length);
+        for (let i = 0; i < bs.length; i++) u8[i] = bs.charCodeAt(i);
+        createImageBitmap(new Blob([u8], { type: t.d.slice(5, t.d.indexOf(';')) }), { imageOrientation: 'flipY' }).then(img => {
+          const g = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, g);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+          TEXS.set(k, g);
+          for (const m of Object.values(MATS)) { if (m._map === k) { m.map = k; m.col = m._col; } if (m._em === k) m.emMap = k; }
+        }).catch(() => {});
+      }
+      const decP01 = list => list.map(p => {
+        const q = dec(p.P, Int16Array), P = new Float32Array(q.length);
+        for (let i = 0; i < q.length; i++) { const j = i % 3; P[i] = p.q[j] + (q[i] + 32500) * p.q[3 + j]; }
+        const n8 = dec(p.N, Int8Array), N = new Float32Array(n8.length);
+        for (let i = 0; i < n8.length; i++) N[i] = n8[i] / 127;
+        const u16 = dec(p.U, Int16Array), U = new Float32Array(u16.length);
+        for (let i = 0; i < u16.length; i++) U[i] = u16[i] / 64;
+        const C = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) C[i + 2] = 1;
+        const I = p.i32 ? dec(p.I, Uint32Array) : new Uint32Array(dec(p.I, Uint16Array));
+        return upMesh({ P, N, C, U, I }, MATS[p.m]);
+      });
+      const pa = PLAYER_ASSETS.assets.P01;
+      P01_GPU = {
+        scale: 1.55,
+        nodes: (pa.nodes || []).map(nd => ({ id: nd.id, parent: nd.parent, M0: nd.M0, plume: !!nd.plume, phase: nd.phase || 0, parts: decP01(nd.parts || []) })),
+        muzzles: pa.muzzles || []
+      };
+    }
+
+    function p01StepKinematics(p, vx, vy, dt, t) {
+      const nvx = clamp(vx / 22, -1, 1), nvy = clamp(vy / 22, -1, 1);
+      const k = Math.min(1, dt * 8.5);
+      p.nvx = (p.nvx || 0) + (nvx - (p.nvx || 0)) * k;
+      p.nvy = (p.nvy || 0) + (nvy - (p.nvy || 0)) * k;
+      const sd = p.nvx, vy0 = p.nvy, spd = Math.min(1, Math.hypot(sd, vy0));
+      const hoverMix = Math.max(0, 1 - spd * 1.4);
+      const tMain  = 26.0 + Math.sin(t * 2.2) * 4.5 * hoverMix - sd * 26.0;
+      const tBelly = 32.0 + Math.sin(t * 2.2) * 5.5 * hoverMix - sd * 44.0;
+      const tSwing = 4.5  + Math.sin(t * 2.2 + 0.4) * 1.8 * hoverMix - sd * 14.0;
+      p.mainDown   = (p.mainDown ?? 26)   + (clamp(tMain, -5, 75)   - (p.mainDown ?? 26))   * k;
+      p.bellyDown  = (p.bellyDown ?? 32)  + (clamp(tBelly, -18, 90) - (p.bellyDown ?? 32))  * k;
+      p.skirtSwing = (p.skirtSwing ?? 4.5)+ (clamp(tSwing, -14, 22) - (p.skirtSwing ?? 4.5))* k;
+      p.recR = Math.max(0, (p.recR || 0) - dt * 16 * (p.recR || 0));
+      p.recL = Math.max(0, (p.recL || 0) - dt * 16 * (p.recL || 0));
+      p.thrust = clamp(0.45 + Math.max(0, sd) * 0.45 + Math.abs(vy0) * 0.2 + Math.sin(t * 22) * 0.03, 0.25, 1.0);
+    }
+    function p01Pose(p, t) {
+      if (!P01_GPU) return null;
+      const sd = p.nvx || 0, vy0 = p.nvy || 0, sc = P01_GPU.scale;
+      const bobY = Math.sin(t * 2.2) * 0.14 * Math.max(0.2, 1 - Math.abs(vy0));
+      const rootPitch = Math.sin(t * 1.5) * 0.02 - sd * 0.14;
+      const rootRoll  = -vy0 * 0.24;
+      const waistPitch = (-sd * 7.5) * D2R;
+      const wingPitch  = (vy0 * 7.5 - sd * 3.5) * D2R;
+      const wingSpread = (1.5 + Math.sin(t * 2.2) * 1.2 + Math.abs(vy0) * 6.0 + Math.max(0, sd) * 7.0) * D2R;
+      const flareRad   = (1.5 + Math.sin(t * 2.2 + 0.6) * 1.2 + Math.max(0, sd) * 7.0 + Math.abs(vy0) * 3.0) * D2R;
+      const mainRad    = (p.mainDown ?? 26) * D2R;
+      const bellyRad   = (p.bellyDown ?? 32) * D2R;
+      const swingRad   = (p.skirtSwing ?? 4.5) * D2R;
+      const downFlare  = Math.max(0, p.skirtSwing ?? 4.5) * 0.20 * D2R;
+      const rootM = mul(tM(p.x, p.y + bobY, 0), mul(rZ(rootPitch), mul(rX(rootRoll), [sc,0,0,0, 0,sc,0,0, 0,0,sc,0, 0,0,0,1])));
+      const Wm = new Map();
+      for (const nd of P01_GPU.nodes) {
+        const pm = nd.parent ? Wm.get(nd.parent) : rootM;
+        let anim = null;
+        const id = nd.id;
+        if (id === 'waist_core_pivot') anim = rZ(waistPitch);
+        else if (id === 'shoulder_binder_R') anim = mul(rZ(wingPitch), rX(-wingSpread));
+        else if (id === 'shoulder_binder_L') anim = mul(rZ(wingPitch), rX(wingSpread));
+        else if (id === 'shoulder_cannon_barrel_R') anim = tM(-(p.recR || 0), 0, 0);
+        else if (id === 'shoulder_cannon_barrel_L') anim = tM(-(p.recL || 0), 0, 0);
+        else if (id === 'shoulder_main_thruster_pivot_R' || id === 'shoulder_main_thruster_pivot_L') anim = rZ(mainRad);
+        else if (id === 'shoulder_vernier_pivot_R' || id === 'shoulder_vernier_pivot_L') anim = rZ(bellyRad);
+        else if (id === 'skirt_front_center') anim = rZ(flareRad * 0.45 - swingRad * 0.20);
+        else if (id === 'rear_tail_binder') anim = rZ(-flareRad * 0.55 + swingRad * 0.45);
+        else if (id === 'skirt_front_side_R') anim = mul(rZ(flareRad * 0.35 - swingRad * 0.18), rX(-flareRad * 0.45));
+        else if (id === 'skirt_front_side_L') anim = mul(rZ(flareRad * 0.35 - swingRad * 0.18), rX(flareRad * 0.45));
+        else if (id === 'skirt_side_thruster_R') anim = mul(rZ(swingRad), rX(-(flareRad * 0.85 + downFlare)));
+        else if (id === 'skirt_side_thruster_L') anim = mul(rZ(swingRad), rX(flareRad * 0.85 + downFlare));
+        else if (id === 'under_booster_leg_R' || id === 'under_booster_leg_L') anim = rZ(swingRad * 1.15);
+        else if (nd.plume) {
+          const thr = p.thrust ?? 0.5, fl = 0.90 + 0.14 * Math.sin(t * 38 + nd.phase);
+          const sy = (0.28 + thr * 1.1) * fl, sxz = 0.72 + thr * 0.35;
+          anim = [sxz,0,0,0, 0,sy,0,0, 0,0,sxz,0, 0,0,0,1];
+        }
+        Wm.set(id, anim ? mul(pm, mul(nd.M0, anim)) : mul(pm, nd.M0));
+      }
+      return Wm;
+    }
+
+    // Procedural 3D meshes for player fallback, drone, deck, bullets, sparks
     const mPly  = { col: [0.75, 0.85, 0.96], rough: 0.35, metal: 0.5, em: [0,0,0], opac: 1 };
     const mPlyE = { col: [0.2, 0.6, 1.0], rough: 0.2, metal: 0, em: [0.6, 2.2, 3.2], opac: 1 };
     const PLY_GPU = [mkBox(-1.4,-0.25,-0.5, 1.5,0.3,0.5, mPly), mkBox(-0.8,-0.08,-1.8, 0.5,0.08,1.8, mPly), mkBox(-1.6,-0.15,-0.25, -1.35,0.15,0.25, mPlyE)];
@@ -839,7 +939,8 @@
     // ---- Step simulation ----
     function step(dt) {
       simT += dt; shake = Math.max(0, shake - dt * 2.4);
-      // Player movement
+      // Player movement + P-01 velocity-driven thruster/skirt kinematics
+      const prevPx = ply.prevX ?? ply.x, prevPy = ply.prevY ?? ply.y;
       let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let my = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       if (mx || my) {
@@ -847,14 +948,28 @@
         ply.x = clamp(ply.x + (mx / l) * 24 * dt, -38, 1);
         ply.y = clamp(ply.y + (my / l) * 24 * dt, 1.5, 25.0);
       }
+      const pvx = dt > 0 ? (ply.x - prevPx) / dt : 0, pvy = dt > 0 ? (ply.y - prevPy) / dt : 0;
+      ply.prevX = ply.x; ply.prevY = ply.y;
+      p01StepKinematics(ply, pvx, pvy, dt, simT);
       ply.inv = Math.max(0, ply.inv - dt);
 
-      // Player fire (14 rps)
+      // Player fire (14 rps, strictly forward +X from shoulder cannon muzzles only!)
       if (autoFire || manualFire || keys.Space) {
         ply.fAcc += dt;
         while (ply.fAcc >= 1 / 14) {
           ply.fAcc -= 1 / 14;
-          pBul.push({ x: ply.x + 1.5, y: ply.y + R(0.18), z: 0, vx: 95, vy: R(1.5), life: 1.0 });
+          let sx = ply.x + 1.2, sy = ply.y + 0.65, sz = 0;
+          if (P01_GPU && P01_GPU.muzzles.length) {
+            const Wm = p01Pose(ply, simT);
+            const mIdx = (ply.mAlt = ((ply.mAlt || 0) + 1) % P01_GPU.muzzles.length);
+            const mz = P01_GPU.muzzles[mIdx];
+            const M = Wm.get(mz.node) || Wm.get('root'), lp = mz.lp;
+            sx = M[0]*lp[0] + M[4]*lp[1] + M[8]*lp[2] + M[12];
+            sy = M[1]*lp[0] + M[5]*lp[1] + M[9]*lp[2] + M[13];
+            sz = M[2]*lp[0] + M[6]*lp[1] + M[10]*lp[2] + M[14];
+            if (mz.name.endsWith('_R')) ply.recR = 0.085; else ply.recL = 0.085;
+          }
+          pBul.push({ x: sx, y: sy, z: sz, vx: 95, vy: 0, life: 1.0 });
           playSfx('shot_ply', 0.22, 0.065, 0.07);
         }
       } else ply.fAcc = Math.min(ply.fAcc, 1 / 14);
@@ -1345,8 +1460,18 @@
       const deckM = tM(0, 0, 0);
       for (const g of DECK_GPU) drawOne(g, deckM);
 
-      // Player
-      if (ply.inv <= 0 || Math.floor(ply.inv * 20) % 2 === 0) {
+      // Player (P-01 Heavy Flight Unit)
+      const p01W = (ply.inv <= 0 || Math.floor(ply.inv * 20) % 2 === 0) ? p01Pose(ply, simT) : null;
+      const drawP01 = alpha => {
+        if (!p01W) return;
+        for (const nd of P01_GPU.nodes) {
+          if (!nd.parts.length) continue;
+          const M = p01W.get(nd.id);
+          for (const g of nd.parts) if (((g.m.opac ?? 1) < 0.999) === alpha) drawOne(g, M);
+        }
+      };
+      if (P01_GPU) drawP01(false);
+      else if (ply.inv <= 0 || Math.floor(ply.inv * 20) % 2 === 0) {
         const pM = tM(ply.x, ply.y, 0);
         for (const g of PLY_GPU) drawOne(g, pM);
       }
@@ -1385,13 +1510,14 @@
       }
 
       // 3D Bullets
-      for (const b of pBul) drawOne(BUL_GPU.ply, tM(b.x, b.y, 0));
+      for (const b of pBul) drawOne(BUL_GPU.ply, tM(b.x, b.y, b.z || 0));
       for (const b of eBul) {
         const a = Math.atan2(b.vy, b.vx);
         drawOne(BUL_GPU[b.k] || BUL_GPU.aa, mul(tM(b.x, b.y, 0), rZ(a)));
       }
 
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      if (P01_GPU) drawP01(true);
       drawEnemies(true);
       for (const r of rings) {
         const k = r.t / r.dur, sc = 1.0 + (r.rMax - 1.0) * (1 - Math.pow(1 - k, 3)), a = (1 - k) * (1 - k);
